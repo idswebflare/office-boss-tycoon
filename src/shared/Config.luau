@@ -195,7 +195,7 @@ Config.Products = {
 -- item's name and matches it to the shop item with that name (see Config.Shop below).
 -- An ID typed directly into Config.GamePasses / Config.Products above always wins.
 Config.PassIdList = { 2128938028, 2130438112, 2130450562, 2129078043, 2128882115 }
-Config.ProductIdList = {}
+Config.ProductIdList = { 3749499050, 3749498628, 3749498221, 3749497790, 3749497322, 3749496493 }
 
 Config.VIP_INCOME = 0.25
 Config.AUTO_BONK_DELAY = 3 -- average seconds before the robot bonks a slacker
