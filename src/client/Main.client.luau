@@ -9,6 +9,7 @@ local Config = require(Shared.Config)
 local Economy = require(Shared.Economy)
 local Layout = require(Shared.Layout)
 local Format = require(Shared.Format)
+local DayCycle = require(Shared.DayCycle)
 local Net = require(Shared.Net)
 
 local Store = require(script.Parent.Store)
@@ -37,6 +38,9 @@ local fade = Hud.build(function(name)
 	Panels.open(name)
 end)
 Fx.bindFade(fade)
+Panels.photoMode = function()
+	task.spawn(Hud.photoMode)
+end
 Bat.init(function()
 	return view
 end)
@@ -153,8 +157,8 @@ Net.event("Notify").OnClientEvent:Connect(function(kind: string, p: any)
 		if kind == "bonk" then
 			local pos = Office.headPos(view, p.j)
 			Office.stun(view, p.j)
-			Fx.float(pos, "+" .. Format.num(p.gain) .. (if p.slack then " x3" else ""), if p.slack then Color3.fromHex("ffd84d") else Color3.new(1, 1, 1))
-			if p.slack then
+			Fx.float(pos, (if p.auto then "🤖 +" else "+") .. Format.num(p.gain) .. (if p.slack and not p.auto then " x3" else ""), if p.slack then Color3.fromHex("ffd84d") else Color3.new(1, 1, 1))
+			if p.slack and not p.auto then
 				Fx.float(pos + Vector3.new(0, 1.2, 0), "Back to work!", Color3.new(1, 1, 1))
 			end
 			Fx.burst(pos, if p.slack then 9 else 5)
@@ -189,7 +193,7 @@ RunService.RenderStepped:Connect(function(dt)
 	Hud.update()
 	local S = Store.S
 	local tm = (S.tm + math.min(os.clock() - Store.recvAt, 1) / Config.DAY) % 1
-	Atmosphere.update(dt, tm * 24)
+	Atmosphere.update(dt, DayCycle.clock(tm))
 end)
 
 -- welcome

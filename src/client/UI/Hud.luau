@@ -6,12 +6,35 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
+local DayCycle = require(Shared.DayCycle)
 
 local Store = require(script.Parent.Parent.Store)
 local Kit = require(script.Parent.Kit)
 
 local C = Kit.C
 local Hud = {}
+local StarterGui = game:GetService("StarterGui")
+
+-- Photo mode: hide our UI and Roblox's own buttons until the next tap
+function Hud.photoMode()
+	Kit.gui.Enabled = false
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
+	end)
+	task.wait(0.6)
+	local conn: RBXScriptConnection? = nil
+	conn = UserInputService.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.Escape then
+			Kit.gui.Enabled = true
+			pcall(function()
+				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+			end)
+			if conn then
+				conn:Disconnect()
+			end
+		end
+	end)
+end
 
 local coinsL: TextLabel
 local cpsL: TextLabel
@@ -36,6 +59,17 @@ function Hud.build(openPanel: (string) -> ())
 	lay.SortOrder = Enum.SortOrder.LayoutOrder
 	lay.Parent = card
 	coinsL = Kit.text(card, "🪙 0", 26, C.gold, true)
+	-- tapping your coins opens the shop
+	local tap = Instance.new("TextButton")
+	tap.Name = "OpenShop"
+	tap.Text = ""
+	tap.BackgroundTransparency = 1
+	tap.Size = UDim2.fromScale(1, 1)
+	tap.ZIndex = 5
+	tap.Parent = coinsL
+	tap.Activated:Connect(function()
+		openPanel("shop")
+	end)
 	coinsL.Font = Enum.Font.GothamBlack
 	coinsL.LayoutOrder = 1
 	cpsL = Kit.text(card, "+0/s", 15, C.good, true)
@@ -52,13 +86,14 @@ function Hud.build(openPanel: (string) -> ())
 	menu.BackgroundTransparency = 1
 	menu.AnchorPoint = Vector2.new(1, 0)
 	menu.Position = UDim2.new(1, -12, 0, 12)
-	menu.Size = UDim2.fromOffset(64, 420)
+	menu.Size = UDim2.fromOffset(64, 480)
 	menu.Parent = gui
 	local ml = Instance.new("UIListLayout")
 	ml.Padding = UDim.new(0, 8)
 	ml.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	ml.Parent = menu
 	for _, b in ipairs({
+		{ "💎", "Shop", "shop" },
 		{ "🧾", "Payroll", "payroll" },
 		{ "💵", "Upgrades", "upgrades" },
 		{ "🛗", "Floors", "floors" },
@@ -95,6 +130,7 @@ function Hud.build(openPanel: (string) -> ())
 		[Enum.KeyCode.H] = "penthouse",
 		[Enum.KeyCode.K] = "ranks",
 		[Enum.KeyCode.M] = "settings",
+		[Enum.KeyCode.B] = "shop",
 	}
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
@@ -110,7 +146,7 @@ function Hud.build(openPanel: (string) -> ())
 		end
 	end)
 	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
-		local hint = Kit.text(card, "E use · Click bonk · P payroll · U upgrades · L lift · H penthouse · M menu", 12, C.muted, false)
+		local hint = Kit.text(card, "E use · Click bonk · B shop · P payroll · U upgrades · L lift · H penthouse · M menu", 12, C.muted, false)
 		hint.LayoutOrder = 9
 	end
 
@@ -135,8 +171,8 @@ function Hud.update()
 	coinsL.Text = "🪙 " .. Format.num(Store.coins())
 	cpsL.Text = "+" .. Format.num(x.cps or 0) .. "/s" .. (if x.passes and x.passes.double then "  💎x2" else "")
 	local tm = (S.tm + math.min(os.clock() - Store.recvAt, 1) / Config.DAY) % 1
-	local night = tm < 0.24 or tm > 0.82
-	dayL.Text = string.format("Day %d · %s %s", S.day, Format.clock(tm), if night then "🌙" else "☀️")
+	local night = DayCycle.isNight(tm)
+	dayL.Text = string.format("Day %d · %s %s", S.day, Format.clock(DayCycle.clock(tm) / 24), if night then "🌙" else "☀️")
 	local loc = x.loc
 	if loc.kind == "floor" then
 		floorL.Text = string.format("Floor %d · %s · stress %d%%", loc.level, Config.Floors[loc.level].name, math.floor(S.fl[loc.level].st))

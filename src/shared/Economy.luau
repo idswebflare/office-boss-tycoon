@@ -52,6 +52,7 @@ export type State = {
 	set: { visitors: string, fp: boolean, mute: boolean },
 	last: number,
 	hrStart: boolean?,
+	receipts: { string }?,
 }
 
 local Economy = {}
@@ -293,12 +294,13 @@ function Economy.phBonus(S: State, vip: boolean?): number
 	return b
 end
 
-function Economy.totalCps(S: State, doubleIncome: boolean, vip: boolean?): number
+-- vipDecor = owns the statue spot pass; vipBoss = owns the VIP pass (+25%)
+function Economy.totalCps(S: State, doubleIncome: boolean, vipDecor: boolean?, vipBoss: boolean?): number
 	local t = 0
 	for fi = 1, #S.fl do
 		t += Economy.floorCps(S, fi)
 	end
-	t *= 1 + Economy.phBonus(S, vip)
+	t *= 1 + Economy.phBonus(S, vipDecor) + (if vipBoss then Config.VIP_INCOME else 0)
 	if doubleIncome then
 		t *= 2
 	end

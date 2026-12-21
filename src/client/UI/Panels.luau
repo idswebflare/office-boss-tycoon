@@ -19,6 +19,7 @@ local fmt = Format.num
 local me = Players.LocalPlayer
 
 local Panels = {}
+Panels.photoMode = nil :: (() -> ())?
 local current: { name: string, args: any }? = nil
 local renderers: { [string]: (any) -> () } = {}
 
@@ -392,6 +393,7 @@ renderers.floors = function()
 			Panels.close()
 		end) else btn("🔒 Locked", false, function() end) },
 	})
+	local nextLocked: number? = nil
 	for fi = #Config.Floors, 1, -1 do
 		local f = S.fl[fi]
 		local fl = Config.Floors[fi]
@@ -407,8 +409,15 @@ renderers.floors = function()
 				buy(fl.cost, "UnlockFloor", fi)
 				Panels.close()
 			end)
+			nextLocked = fi
 		else
 			b = btn("🔒", false, function() end)
+		end
+		local buttons = { b }
+		if nextLocked == fi then
+			table.insert(buttons, btn("💎 Unlock now", true, function()
+				Store.buy("SkipFloor")
+			end, C.blue))
 		end
 		table.insert(rows, {
 			key = "f" .. fi,
@@ -416,7 +425,7 @@ renderers.floors = function()
 			sub = if f.u then string.format("x%s output · %s/s now", fmt(fl.mult), fmt(Economy.floorCps(S, fi))) else string.format("x%s output per worker", fmt(fl.mult)),
 			order = 10 + (#Config.Floors - fi),
 			active = isHere,
-			buttons = { b },
+			buttons = buttons,
 		})
 	end
 	local inLobby = not visiting and here.kind == "lobby"
@@ -473,7 +482,7 @@ renderers.penthouse = function()
 				b = btn(if shown == t then "On display" else "Show", shown ~= t, function()
 					act("SetDecor", spot.key, t)
 				end, C.blue)
-			elseif spot.vip and not x.passes.vip then
+			elseif spot.vip and not x.passes.vipDecor then
 				b = btn("💎 Get pass", true, function()
 					act("BuyDecor", spot.key, t)
 				end, C.blue)
@@ -585,6 +594,37 @@ renderers.ranks = function()
 	Kit.footer({})
 end
 
+-- ===== shop =====
+renderers.shop = function()
+	open("shop", "💎 Boss Shop")
+	local rows: { Kit.Row } = {
+		{ key = "h1", title = "Passes: yours forever", header = true, order = 1 },
+		{ key = "h2", title = "Boosts: buy as often as you like", header = true, order = 50 },
+	}
+	for i, item in ipairs(Config.Shop) do
+		local owned = item.kind == "pass" and Store.owns(item.key)
+		local price = if owned then nil else Store.price(item.key, function()
+			if current and current.name == "shop" then
+				Panels.render()
+			end
+		end)
+		local id = Store.idFor(item.key)
+		local label = if owned then "Owned ✓" elseif id == 0 then "Soon" elseif price then "R$ " .. price else "Buy"
+		table.insert(rows, {
+			key = item.key,
+			title = item.emoji .. " " .. item.name,
+			sub = item.desc,
+			order = (if item.kind == "pass" then 1 else 50) + i,
+			active = owned,
+			buttons = { btn(label, not owned and id ~= 0, function()
+				Store.buy(item.key)
+			end, C.good) },
+		})
+	end
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
 -- ===== settings =====
 renderers.settings = function()
 	local S = Store.S
@@ -603,6 +643,13 @@ renderers.settings = function()
 		{ key = "vis", title = "Penthouse visitors", sub = labels[S.set.visitors] or "Friends only", order = 3,
 			buttons = { btn("Change", true, function()
 				act("Setting", "visitors", nextMode[S.set.visitors] or "friends")
+			end, C.off) } },
+		{ key = "photo", title = "📸 Photo mode", sub = "Hides every button for clean screenshots. Tap the screen to bring them back.", order = 4,
+			buttons = { btn("Hide UI", true, function()
+				Panels.close()
+				if Panels.photoMode then
+					Panels.photoMode()
+				end
 			end, C.off) } },
 		{ key = "restart", title = "Start a new company", sub = "Resets floors, staff and coins. Keeps your bats, penthouse decor and leaderboard records.", order = 10,
 			buttons = { btn("Restart", true, function()

@@ -18,7 +18,7 @@ type Key = {
 	tint: Color3, sat: number, con: number, bloom: number, env: number,
 }
 
-local NIGHT: Key = { h = 0, amb = C("2c3550"), out = C("4a5a82"), bright = 1.3, exp = 0.45, shift = C("9fb4ff"),
+local NIGHT: Key = { h = 0, amb = C("3a4566"), out = C("5a6c98"), bright = 1.6, exp = 0.6, shift = C("9fb4ff"),
 	atm = C("1b2340"), decay = C("10182c"), dens = 0.3, haze = 1.1, glare = 0,
 	tint = C("dfe6ff"), sat = 0.12, con = 0.14, bloom = 1.25, env = 0.7 }
 
@@ -194,7 +194,7 @@ function Atmosphere.update(dt: number, clock: number)
 	local now = os.clock()
 	if now - lastPanes > 1 then
 		lastPanes = now
-		updatePanes(clock < 6.3 or clock > 18.7)
+		updatePanes(clock < 5.8 or clock > 19.2)
 	end
 end
 

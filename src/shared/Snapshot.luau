@@ -40,7 +40,7 @@ export type Extra = {
 	loc: { kind: string, level: number, host: number },
 	gift: { fi: number, x: number, z: number, t: number }?,
 	hrPhase: number,
-	passes: { double: boolean, vip: boolean },
+	passes: { [string]: boolean },
 	full: boolean,
 }
 

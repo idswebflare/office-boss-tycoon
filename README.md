@@ -80,15 +80,29 @@ Then in Studio:
 
 If a mesh looks rotated, rotate the Model in `Assets` once; the game keeps your rotation.
 
-## 4. Monetisation
+## 4. Monetisation (pay-to-win shop)
 
-1. Creator Dashboard > your experience > **Monetization > Passes** > create:
-   * **Double Income**: ×2 passive income
-   * **VIP Decor**: unlocks the "Golden Statue of You" penthouse spot (+5% income)
-2. Paste the pass IDs into `Config.GamePasses` in `src/shared/Config.luau`.
+Everything is wired up: the 💎 Shop (HUD button, tapping your coins, or B on PC), "💎 Unlock now" on the next
+floor in the elevator, and the VIP statue in the penthouse. Items show "Soon" until their ID is set.
 
-Passes set to `0` are simply off, so the game is safe to publish before you create them. Ideas for later:
-a "Skip a night" developer product, cosmetic bat skins, or a pass for a second penthouse theme.
+Create each one on the Creator Dashboard (your game > **Monetization** > Passes / Developer Products), then put
+its ID in `src/shared/Config.luau` (`Config.GamePasses` / `Config.Products`):
+
+| Config key | Type | Name | Suggested Robux |
+|---|---|---|---|
+| DoubleIncome | Pass | 2x Income | 199 |
+| AutoBonker | Pass | Auto Bonker | 149 |
+| DoubleBonk | Pass | 2x Bonk Coins | 99 |
+| VIP | Pass | VIP Boss (+25% income, no fines, gold tag) | 249 |
+| VipDecor | Pass | Golden Statue (penthouse) | 99 |
+| SkipFloor | Product | Skip a Floor | 149 |
+| Overtime | Product | Overtime Rush (x2 for 10 min) | 49 |
+| CoinsSmall | Product | Coin Bag (10 min of income) | 25 |
+| CoinsMedium | Product | Coin Briefcase (1 h) | 99 |
+| CoinsLarge | Product | Coin Vault (6 h) | 399 |
+
+Coin packs scale with your current income, so they stay worth buying at every stage. Products are granted
+through `ProcessReceipt` with the PurchaseId remembered in the save, so a retry never pays out twice.
 
 ## 5. Publishing checklist and maturity questionnaire
 

@@ -14,6 +14,7 @@ local Format = require(Shared.Format)
 local Net = require(Shared.Net)
 local Snapshot = require(Shared.Snapshot)
 local Catalog = require(Shared.PenthouseCatalog)
+local DayCycle = require(Shared.DayCycle)
 
 local Services = script.Parent
 local DataService = require(Services.DataService)
@@ -85,7 +86,15 @@ local function onOwnFloor(s: Session): number?
 end
 
 local function passes(s: Session)
-	return { double = MonetizationService.has(s.player, "DoubleIncome"), vip = MonetizationService.has(s.player, "VipDecor") }
+	local has = MonetizationService.has
+	local pl = s.player
+	return {
+		double = has(pl, "DoubleIncome"),
+		vipDecor = has(pl, "VipDecor"),
+		bonk2 = has(pl, "DoubleBonk"),
+		auto = has(pl, "AutoBonker"),
+		vip = has(pl, "VIP"),
+	}
 end
 
 -- ================= simulation =================
@@ -246,6 +255,7 @@ end
 
 local function sim(s: Session, dt: number)
 	local S = s.S
+	local pp = passes(s)
 	if S.bk then
 		return
 	end
@@ -264,7 +274,7 @@ local function sim(s: Session, dt: number)
 			end
 		end
 	end
-	local night = S.tm < 0.24 or S.tm > 0.82
+	local night = DayCycle.isNight(S.tm)
 	s.fineCd = math.max(0, s.fineCd - dt)
 	local cur = onOwnFloor(s)
 	for fi, f in ipairs(S.fl) do
@@ -293,7 +303,7 @@ local function sim(s: Session, dt: number)
 				end
 			end
 		end
-		for _, d in ipairs(f.d) do
+		for j, d in ipairs(f.d) do
 			d.cm = math.max(0, d.cm - dt)
 			d.slk = math.max(0, d.slk - dt)
 			d.bt = math.max(0, d.bt - dt)
@@ -324,6 +334,15 @@ local function sim(s: Session, dt: number)
 					d.ab = false
 				end
 			end
+			-- Auto Bonker pass: a robot bonks slackers for you
+			if pp.auto and d.w and d.slk > 0 and math.random() < dt / Config.AUTO_BONK_DELAY then
+				local g = Economy.bonkGain(S, fi, true, Economy.floorCps(S, fi)) * (if pp.bonk2 then 2 else 1)
+				d.slk = 0
+				S.coins += g
+				if cur == fi then
+					notify(s, "bonk", { j = j, gain = g, slack = true, auto = true })
+				end
+			end
 			if d.br and it then
 				if d.ft <= 0 then
 					d.ft = rnd(3, 5)
@@ -337,8 +356,7 @@ local function sim(s: Session, dt: number)
 			end
 		end
 	end
-	local p = passes(s)
-	s.cps = Economy.totalCps(S, p.double, p.vip)
+	s.cps = Economy.totalCps(S, pp.double, pp.vipDecor, pp.vip)
 	S.pt += dt
 	S.coins += s.cps * dt
 	if S.coins > S.best then
@@ -359,7 +377,7 @@ local function sync(s: Session, full: boolean)
 	local cur = if s.loc.kind == "floor" and s.loc.host == s.player.UserId then s.loc.level else nil
 	local snap = Snapshot.encode(s.S, cur, {
 		cps = s.cps,
-		phB = Economy.phBonus(s.S, passes(s).vip),
+		phB = Economy.phBonus(s.S, passes(s).vipDecor),
 		loc = s.loc,
 		gift = s.gift,
 		hrPhase = s.hrPhase,
@@ -427,7 +445,7 @@ end
 
 -- ================= bonking =================
 local function busted(s: Session, fi: number, slack: boolean)
-	if s.fineCd > 0 or (slack and not Config.FINE_SLACKERS) then
+	if s.fineCd > 0 or (slack and not Config.FINE_SLACKERS) or passes(s).vip then
 		return
 	end
 	local root = hrp(s.player)
@@ -474,7 +492,7 @@ local function bonk(s: Session, fi: number, j: number)
 	local f = S.fl[fi]
 	local d = f.d[j]
 	local slack = d.slk > 0
-	local g = Economy.bonkGain(S, fi, slack, Economy.floorCps(S, fi))
+	local g = Economy.bonkGain(S, fi, slack, Economy.floorCps(S, fi)) * (if passes(s).bonk2 then 2 else 1)
 	if slack then
 		d.slk = 0
 	else
@@ -873,16 +891,7 @@ A.EquipBat = function(s, i)
 	return true, "🏏 Equipped: " .. Config.Bats[i].name
 end
 
-A.UnlockFloor = function(s, i)
-	if type(i) ~= "number" or not Config.Floors[i] or s.S.fl[i].u then
-		return false
-	end
-	if i > 1 and not s.S.fl[i - 1].u then
-		return false, "Unlock the floor below first"
-	end
-	if not spend(s, Config.Floors[i].cost) then
-		return false, "Not enough coins"
-	end
+local function unlockFloor(s: Session, i: number)
 	local f = s.S.fl[i]
 	f.u = true
 	f.d[1].o = true
@@ -894,6 +903,19 @@ A.UnlockFloor = function(s, i)
 	PlotService.setFloorLit(s.plot, i, true)
 	notify(s, "levelup", i)
 	GameService.goLevel(s, i)
+end
+
+A.UnlockFloor = function(s, i)
+	if type(i) ~= "number" or not Config.Floors[i] or s.S.fl[i].u then
+		return false
+	end
+	if i > 1 and not s.S.fl[i - 1].u then
+		return false, "Unlock the floor below first"
+	end
+	if not spend(s, Config.Floors[i].cost) then
+		return false, "Not enough coins"
+	end
+	unlockFloor(s, i)
 	return true, "Floor unlocked! 🎉"
 end
 
@@ -915,6 +937,13 @@ A.Elevator = function(s, level)
 	return true
 end
 
+local function unlockPenthouse(s: Session)
+	s.S.ph.u = true
+	PenthouseService.ensure(s.player, s.plot, s.S)
+	GameService.goLevel(s, #Config.Floors + 1)
+	notify(s, "sfx", "ding")
+end
+
 A.UnlockPH = function(s)
 	if s.S.ph.u or not s.S.fl[#Config.Floors].u then
 		return false
@@ -922,10 +951,7 @@ A.UnlockPH = function(s)
 	if not spend(s, Config.PH_COST) then
 		return false, "Not enough coins"
 	end
-	s.S.ph.u = true
-	PenthouseService.ensure(s.player, s.plot, s.S)
-	GameService.goLevel(s, #Config.Floors + 1)
-	notify(s, "sfx", "ding")
+	unlockPenthouse(s)
 	return true, "👑 Penthouse unlocked! 🎉"
 end
 
@@ -934,7 +960,7 @@ A.BuyDecor = function(s, key, tier)
 	if not spot or not idx or type(tier) ~= "number" or not spot.items[tier] or not s.S.ph.u then
 		return false
 	end
-	if spot.vip and not passes(s).vip then
+	if spot.vip and not passes(s).vipDecor then
 		return false, "needpass:VipDecor"
 	end
 	local owned = s.S.ph.o[spot.key] or 0
@@ -1112,6 +1138,88 @@ RanksFn.OnServerInvoke = function()
 	return LeaderboardService.get()
 end
 
+-- ================= purchases =================
+local function grantProduct(s: Session, key: string): string
+	local S = s.S
+	local coins = (Config.ProductCoins :: any)[key]
+	if coins then
+		local v = math.max(coins.min, s.cps * coins.seconds)
+		S.coins += v
+		if S.coins > S.best then
+			S.best = S.coins
+		end
+		notify(s, "sfx", "cash")
+		return "💰 +" .. Format.num(v) .. " 🪙 added!"
+	elseif key == "Overtime" then
+		S.ot = math.min(S.ot + Config.OVERTIME_PRODUCT, Config.OVERTIME_MAX)
+		return string.format("⚡ Overtime Rush! x2 output for %d minutes", math.ceil(S.ot / 60))
+	elseif key == "SkipFloor" then
+		for i, f in ipairs(S.fl) do
+			if not f.u then
+				unlockFloor(s, i)
+				return string.format("🛗 Floor %d unlocked: %s!", i, Config.Floors[i].name)
+			end
+		end
+		if not S.ph.u then
+			unlockPenthouse(s)
+			return "👑 Penthouse unlocked!"
+		end
+		-- everything is unlocked already: give a big coin pack instead
+		local v = math.max(Config.ProductCoins.CoinsLarge.min, s.cps * Config.ProductCoins.CoinsLarge.seconds)
+		S.coins += v
+		return "🏦 Everything is unlocked, so here's " .. Format.num(v) .. " 🪙 instead!"
+	end
+	return "Thanks!"
+end
+
+-- called by MonetizationService.ProcessReceipt; returns true once the reward is applied and saved
+local function onPurchase(player: Player, key: string, purchaseId: string): boolean
+	local s = sessions[player]
+	if not s or not s.ready then
+		return false
+	end
+	local S = s.S
+	S.receipts = S.receipts or {}
+	local receipts = S.receipts :: { string }
+	if table.find(receipts, purchaseId) then
+		return true -- already granted (Roblox is retrying)
+	end
+	local msg = grantProduct(s, key)
+	table.insert(receipts, purchaseId)
+	while #receipts > 50 do
+		table.remove(receipts, 1)
+	end
+	sync(s, true)
+	if not s.canSave or not DataService.save(player.UserId, S, false) then
+		return false -- Roblox will retry; the PurchaseId above stops a second payout in this session
+	end
+	toast(s, "💎 " .. msg)
+	return true
+end
+
+local function vipTag(s: Session)
+	local ch = s.player.Character
+	local head = ch and ch:FindFirstChild("Head")
+	if not head or head:FindFirstChild("VipTag") or not passes(s).vip then
+		return
+	end
+	local g = Instance.new("BillboardGui")
+	g.Name = "VipTag"
+	g.Size = UDim2.fromOffset(110, 28)
+	g.StudsOffset = Vector3.new(0, 2.6, 0)
+	g.MaxDistance = 80
+	g.Parent = head
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBlack
+	t.TextScaled = true
+	t.TextColor3 = Color3.fromHex("f6c343")
+	t.TextStrokeTransparency = 0.3
+	t.Text = "👑 VIP BOSS"
+	t.Parent = g
+end
+
 -- ================= lifecycle =================
 local function onCharacter(s: Session, ch: Model)
 	task.defer(function()
@@ -1122,6 +1230,7 @@ local function onCharacter(s: Session, ch: Model)
 		ch:PivotTo(CFrame.lookAt(pos, pos + lcf.LookVector))
 		s.loc = { kind = "lobby", level = 0, host = s.player.UserId }
 		sync(s, true)
+		vipTag(s)
 	end)
 end
 
@@ -1266,10 +1375,16 @@ function GameService.start()
 		end
 	end)
 
+	MonetizationService.setGrant(onPurchase)
 	MonetizationService.Changed:Connect(function(player: Player, name: string)
 		local s = sessions[player]
 		if s then
-			toast(s, "💎 Thanks! " .. name .. " is active.")
+			for _, item in ipairs(Config.Shop) do
+				if item.key == name then
+					toast(s, "💎 Thanks! " .. item.name .. " is now active.")
+				end
+			end
+			vipTag(s)
 			sync(s, true)
 		end
 	end)

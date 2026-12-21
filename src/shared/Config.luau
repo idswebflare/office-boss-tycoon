@@ -173,10 +173,45 @@ Config.Stores = {
 Config.LEADERBOARD_REFRESH = 90
 Config.LEADERBOARD_SIZE = 25
 
--- ===== monetisation [NEW]. Put your real IDs here after creating the passes on the Creator Dashboard. 0 = off =====
+-- ===== monetisation [NEW] =====
+-- Create these on the Creator Dashboard (your game > Monetization) and paste the IDs here. 0 = not on sale yet.
+-- Game passes are bought once and last forever; developer products can be bought again and again.
 Config.GamePasses = {
 	DoubleIncome = 0, -- x2 passive income
+	DoubleBonk = 0, -- x2 coins from every bonk
+	AutoBonker = 0, -- a robot bonks slackers for you, on every floor, even while you're away
+	VIP = 0, -- +25% income, never fined, gold VIP tag
 	VipDecor = 0, -- unlocks the "Golden Statue of You" penthouse spot
+}
+Config.Products = {
+	CoinsSmall = 0, -- 10 minutes of income (at least 5K)
+	CoinsMedium = 0, -- 1 hour of income (at least 50K)
+	CoinsLarge = 0, -- 6 hours of income (at least 400K)
+	Overtime = 0, -- x2 output for 10 minutes (stacks up to 1 hour)
+	SkipFloor = 0, -- unlock your next floor (or the penthouse) instantly
+}
+Config.VIP_INCOME = 0.25
+Config.AUTO_BONK_DELAY = 3 -- average seconds before the robot bonks a slacker
+Config.ProductCoins = {
+	CoinsSmall = { seconds = 600, min = 5000 },
+	CoinsMedium = { seconds = 3600, min = 50000 },
+	CoinsLarge = { seconds = 21600, min = 400000 },
+}
+Config.OVERTIME_PRODUCT = 600
+Config.OVERTIME_MAX = 3600
+
+-- What the shop shows, in order. `price` is only the suggested Robux price for when you create it.
+Config.Shop = {
+	{ key = "DoubleIncome", kind = "pass", emoji = "💰", name = "2x Income", desc = "Double the coins from every worker, forever.", price = 199 },
+	{ key = "AutoBonker", kind = "pass", emoji = "🤖", name = "Auto Bonker", desc = "A robot bonks slackers on every floor for you, even offline.", price = 149 },
+	{ key = "DoubleBonk", kind = "pass", emoji = "🏏", name = "2x Bonk Coins", desc = "Every bonk pays double.", price = 99 },
+	{ key = "VIP", kind = "pass", emoji = "👑", name = "VIP Boss", desc = "+25% income, never fined, gold VIP tag over your head.", price = 249 },
+	{ key = "VipDecor", kind = "pass", emoji = "🏆", name = "Golden Statue", desc = "A solid gold statue of your avatar in your penthouse (+5% income).", price = 99 },
+	{ key = "SkipFloor", kind = "product", emoji = "🛗", name = "Skip a Floor", desc = "Unlock your next floor right now (or the penthouse).", price = 149 },
+	{ key = "Overtime", kind = "product", emoji = "⚡", name = "Overtime Rush", desc = "x2 output for 10 minutes. Stacks up to 1 hour.", price = 49 },
+	{ key = "CoinsSmall", kind = "product", emoji = "🪙", name = "Coin Bag", desc = "10 minutes of income (at least 5K).", price = 25 },
+	{ key = "CoinsMedium", kind = "product", emoji = "💼", name = "Coin Briefcase", desc = "1 hour of income (at least 50K).", price = 99 },
+	{ key = "CoinsLarge", kind = "product", emoji = "🏦", name = "Coin Vault", desc = "6 hours of income (at least 400K).", price = 399 },
 }
 
 -- ===== sounds [NEW]. Swap for Creator Store audio IDs ("rbxassetid://123") when you pick your own =====

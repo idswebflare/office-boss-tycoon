@@ -84,6 +84,58 @@ function Store.action(name: string, ...: any): boolean
 	return res == true
 end
 
+-- Robux purchases. key = a Config.GamePasses or Config.Products key.
+local priceCache: { [string]: number | false } = {}
+function Store.idFor(key: string): (number, string)
+	local pass = (Config.GamePasses :: any)[key]
+	if pass ~= nil then
+		return pass, "pass"
+	end
+	return (Config.Products :: any)[key] or 0, "product"
+end
+
+-- Robux price from Roblox (cached); nil while loading or if not on sale
+function Store.price(key: string, onLoaded: () -> ()): number?
+	local id, kind = Store.idFor(key)
+	if id == 0 then
+		return nil
+	end
+	local cached = priceCache[key]
+	if cached ~= nil then
+		return if cached then cached else nil
+	end
+	priceCache[key] = false
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(id, if kind == "pass" then Enum.InfoType.GamePass else Enum.InfoType.Product)
+		end)
+		if ok and info and info.PriceInRobux then
+			priceCache[key] = info.PriceInRobux
+			onLoaded()
+		end
+	end)
+	return nil
+end
+
+function Store.buy(key: string)
+	local id, kind = Store.idFor(key)
+	if id == 0 then
+		Store.toast("Coming soon! This item isn't on sale yet.", true)
+		return
+	end
+	if kind == "pass" then
+		MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, id)
+	else
+		MarketplaceService:PromptProductPurchase(Players.LocalPlayer, id)
+	end
+end
+
+function Store.owns(key: string): boolean
+	local x = Store.x
+	local map = { DoubleIncome = "double", VipDecor = "vipDecor", DoubleBonk = "bonk2", AutoBonker = "auto", VIP = "vip" }
+	return x ~= nil and x.passes ~= nil and map[key] ~= nil and x.passes[map[key]] == true
+end
+
 -- Same "Payroll warning" as the original okSpend(): warn if a purchase eats the wage reserve.
 function Store.spend(cost: number, fn: () -> ())
 	local S = Store.S
