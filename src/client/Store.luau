@@ -1,0 +1,109 @@
+--!strict
+-- Client mirror of the player's company (decoded snapshots) + helpers to call server actions.
+
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Economy = require(Shared.Economy)
+local Net = require(Shared.Net)
+local Snapshot = require(Shared.Snapshot)
+
+local Store = {}
+
+Store.S = nil :: any -- State-shaped mirror, nil until the first snapshot
+Store.x = nil :: any -- extra: cps, loc, gift, passes, hrPhase, phB
+Store.recvAt = 0
+
+local changed = Instance.new("BindableEvent")
+Store.Changed = changed.Event
+
+local ActionFn = Net.func("Action")
+local toastFn: ((string, boolean?) -> ())? = nil
+local askFn: ((string, string, () -> ()) -> ())? = nil
+
+Net.event("State").OnClientEvent:Connect(function(snap)
+	Store.S = Snapshot.apply(Store.S, snap)
+	Store.x = snap.x
+	Store.recvAt = os.clock()
+	changed:Fire()
+end)
+
+function Store.ready(): boolean
+	return Store.S ~= nil
+end
+
+-- smooth coin counter between snapshots
+function Store.coins(): number
+	if not Store.S then
+		return 0
+	end
+	return Store.S.coins + (Store.x.cps or 0) * math.min(os.clock() - Store.recvAt, 1)
+end
+
+-- the office floor the player is standing on (their own), or nil
+function Store.floor(): number?
+	local x = Store.x
+	if x and x.loc.kind == "floor" and x.loc.host == Players.LocalPlayer.UserId then
+		return x.loc.level
+	end
+	return nil
+end
+
+function Store.bindUI(toast: (string, boolean?) -> (), ask: (string, string, () -> ()) -> ())
+	toastFn = toast
+	askFn = ask
+end
+
+function Store.toast(text: string, bad: boolean?)
+	if toastFn then
+		toastFn(text, bad)
+	end
+end
+
+function Store.action(name: string, ...: any): boolean
+	local ok, res, msg = pcall(ActionFn.InvokeServer, ActionFn, name, ...)
+	if not ok then
+		Store.toast("Connection hiccup, try again", true)
+		return false
+	end
+	if typeof(msg) == "string" then
+		local pass = string.match(msg, "^needpass:(%w+)$")
+		if pass then
+			local id = (Config.GamePasses :: any)[pass]
+			if id and id ~= 0 then
+				MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, id)
+			else
+				Store.toast("This needs the " .. pass .. " game pass (not on sale yet)", true)
+			end
+		else
+			Store.toast(msg, not res)
+		end
+	end
+	return res == true
+end
+
+-- Same "Payroll warning" as the original okSpend(): warn if a purchase eats the wage reserve.
+function Store.spend(cost: number, fn: () -> ())
+	local S = Store.S
+	if not S then
+		return
+	end
+	local r = Economy.reserve(S)
+	if S.coins - cost >= r or not askFn then
+		fn()
+		return
+	end
+	askFn(
+		string.format(
+			"⚠️ Payroll warning\n\nAfter this you'd have %s 🪙, but workers close to striking are owed about %s 🪙. Unpaid workers strike and eventually quit.\n\nBuy anyway?",
+			require(Shared.Format).num(S.coins - cost),
+			require(Shared.Format).num(r)
+		),
+		"Buy anyway",
+		fn
+	)
+end
+
+return Store

@@ -1,0 +1,619 @@
+--!strict
+-- Every menu in the game. Each panel is a function that turns the current state into rows;
+-- panels re-render whenever a new snapshot arrives, so prices and owed wages stay live.
+
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Economy = require(Shared.Economy)
+local Format = require(Shared.Format)
+local Net = require(Shared.Net)
+local Catalog = require(Shared.PenthouseCatalog)
+
+local Store = require(script.Parent.Parent.Store)
+local Kit = require(script.Parent.Kit)
+
+local C = Kit.C
+local fmt = Format.num
+local me = Players.LocalPlayer
+
+local Panels = {}
+local current: { name: string, args: any }? = nil
+local renderers: { [string]: (any) -> () } = {}
+
+local function btn(text: string, enabled: boolean, onClick: () -> (), color: Color3?)
+	return { text = text, enabled = enabled, onClick = onClick, color = color }
+end
+
+local function act(name: string, ...: any)
+	local args = table.pack(...)
+	task.spawn(function()
+		Store.action(name, table.unpack(args, 1, args.n))
+	end)
+end
+
+local function buy(cost: number, name: string, ...: any)
+	local args = table.pack(...)
+	Store.spend(cost, function()
+		act(name, table.unpack(args, 1, args.n))
+	end)
+end
+
+function Panels.open(name: string, args: any?)
+	current = { name = name, args = args }
+	Panels.render()
+end
+
+function Panels.close()
+	current = nil
+	Kit.close()
+end
+
+function Panels.render()
+	local c = current
+	if not c or not Store.S then
+		return
+	end
+	local r = renderers[c.name]
+	if r then
+		r(c.args)
+	end
+end
+
+Store.Changed:Connect(function()
+	if current and Kit.isOpen() then
+		Panels.render()
+	end
+end)
+
+local function open(key: string, title: string)
+	Kit.open(key, title, function()
+		current = nil
+	end)
+end
+
+-- ===== hire =====
+renderers.hire = function(a)
+	local S = Store.S
+	local fi, j = a.fi, a.j
+	local d = S.fl[fi].d[j]
+	if not d.o or d.w then
+		return Panels.close()
+	end
+	open("hire" .. fi .. ":" .. j, "🪑 Hire for this desk")
+	local rows: { Kit.Row } = {}
+	for i, key in ipairs(Config.RoleOrder) do
+		local role = Config.Roles[key]
+		local cost = Economy.hireCost(S, key, fi)
+		local n = Economy.count(S, fi, key)
+		local full = n >= role.limit
+		local out = Economy.base(S, fi, key)
+		local sub = string.format("%s\n%s · wage %s/day · %d/%d on this floor", role.desc,
+			if out > 0 then "+" .. fmt(out) .. "/s" else "no output", fmt(Economy.wageFor(S, key, fi)), n, role.limit)
+		table.insert(rows, {
+			key = key,
+			title = role.name,
+			sub = sub,
+			order = i,
+			buttons = { btn(if full then "Full" else fmt(cost) .. " 🪙", not full and S.coins >= cost, function()
+				buy(cost, "Hire", fi, j, key)
+				Panels.close()
+			end) },
+		})
+	end
+	if Economy.ownedDesks(S, fi) >= 2 then
+		local refund = Economy.deskRefund(S, fi, d)
+		table.insert(rows, {
+			key = "sell",
+			title = "Sell this desk",
+			sub = "You get back what you paid. You can build it again later.",
+			order = 99,
+			buttons = { btn("+" .. fmt(refund) .. " 🪙", true, function()
+				act("SellDesk", fi, j)
+				Panels.close()
+			end, C.off) },
+		})
+	end
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== worker =====
+renderers.worker = function(a)
+	local S = Store.S
+	local fi, j = a.fi, a.j
+	local d = S.fl[fi].d[j]
+	if not d.w then
+		return Panels.close()
+	end
+	local role = Config.Roles[d.w]
+	open("worker" .. fi .. ":" .. j, (if d.nm ~= "" then d.nm .. " · " else "") .. role.name)
+	local status = "Working"
+	if d.up >= Config.STRIKE then
+		status = "🪧 On strike"
+	elseif d.br then
+		status = "💥 PC crashed"
+	elseif d.aw > 0 then
+		status = if d.ab then "🍔 On lunch" else "☕ On a break"
+	elseif d.slk > 0 then
+		status = if d.slt then "💤 Asleep at the desk" else "📱 On their phone"
+	elseif d.cm > 0 then
+		status = "😡 Complaining"
+	end
+	local owed = Economy.owed(S, fi, d)
+	local rows: { Kit.Row } = {
+		{
+			key = "status",
+			title = status,
+			sub = string.format("Output %s/s · wage %s/day", fmt(Economy.workerCps(S, fi, d)), fmt(Economy.wageFor(S, d.w, fi))),
+			order = 1,
+		},
+		{
+			key = "pay",
+			title = "🧾 Wages owed",
+			sub = string.format("%s 🪙 · %.1f days unpaid (strike at %d, quit at %d)", fmt(owed), d.up, Config.STRIKE, Config.QUIT),
+			order = 2,
+			buttons = { btn("Pay " .. fmt(owed), d.up > 0 and S.coins >= owed, function()
+				act("PayOne", fi, j)
+			end, C.good) },
+		},
+	}
+	for i, tr in ipairs(Config.Treats) do
+		local c = Economy.treatCost(S, fi, d, i)
+		local given = d.rd == S.day
+		table.insert(rows, {
+			key = "treat" .. i,
+			title = tr.emoji .. " " .. tr.name,
+			sub = string.format("x%.2f output for %ds · once per worker per day", tr.m, tr.t),
+			order = 2 + i,
+			buttons = { btn(if given then "Had one today" else fmt(c) .. " 🪙", not given and S.coins >= c, function()
+				buy(c, "Treat", fi, j, i)
+			end) },
+		})
+	end
+	local nc = Economy.nameCost(S)
+	table.insert(rows, {
+		key = "name",
+		title = "🏷️ Name tag",
+		sub = "Give them a name (max 14 characters).",
+		order = 10,
+		buttons = { btn(fmt(nc) .. " 🪙", S.coins >= nc, function()
+			Kit.ask("Name this worker (max 14 characters). Costs " .. fmt(nc) .. " 🪙.", "Save name", function(v)
+				if v and v ~= "" then
+					act("Name", fi, j, v)
+				end
+			end, d.nm, "e.g. Sam")
+		end) },
+	})
+	if d.br then
+		local c = Economy.itCallout(fi)
+		table.insert(rows, {
+			key = "it",
+			title = "🛠️ Remote IT fix",
+			sub = "Or hit the PC 3 times with your bat for free.",
+			order = 11,
+			buttons = { btn(fmt(c) .. " 🪙", S.coins >= c, function()
+				act("FixIT", fi, j)
+			end, C.blue) },
+		})
+	end
+	local sev = Economy.layoffCost(S, fi, d) + owed
+	table.insert(rows, {
+		key = "fire",
+		title = "👋 Let them go",
+		sub = "With severance (wages + payout), or on the spot (free, but floor stress jumps to 80%).",
+		order = 20,
+		buttons = {
+			btn("Severance " .. fmt(sev), S.coins >= sev, function()
+				act("Fire", fi, j, true)
+				Panels.close()
+			end, C.off),
+			btn("On the spot", true, function()
+				Kit.ask("Fire them on the spot? Rumours spread and stress on this floor jumps to 80%.", "Fire", function()
+					act("Fire", fi, j, false)
+					Panels.close()
+				end)
+			end, C.bad),
+		},
+	})
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== payroll =====
+renderers.payroll = function()
+	local S = Store.S
+	open("payroll", "🧾 Payroll")
+	local rows: { Kit.Row } = {}
+	table.insert(rows, {
+		key = "sum",
+		title = "Daily wage bill: " .. fmt(Economy.dailyBill(S)) .. " 🪙",
+		sub = string.format("Workers strike after %d unpaid days and quit after %d. A day lasts %ds.", Config.STRIKE, Config.QUIT, Config.DAY),
+		order = 1,
+	})
+	if S.hr then
+		local o = Economy.hrOwed(S)
+		table.insert(rows, {
+			key = "hr",
+			title = "👮 HR" .. (if S.hr.sk then " (unpaid! auto-pay paused)" else ""),
+			sub = "Pays every worker automatically when wages fall due, and patrols your floor. Wage " .. fmt(Economy.hrWage(S)) .. "/day, owed " .. fmt(o) .. ".",
+			order = 2,
+			buttons = {
+				btn("Pay HR " .. fmt(o), S.hr.up > 0 and S.coins >= o, function()
+					act("PayHR")
+				end, C.good),
+				btn("Fire HR", true, function()
+					Kit.ask("Fire HR? Workers will no longer be paid automatically.", "Fire HR", function()
+						act("FireHR")
+					end)
+				end, C.off),
+			},
+		})
+	else
+		table.insert(rows, {
+			key = "hr",
+			title = "👮 Hire HR",
+			sub = "Auto-pays everyone on time. Careful: HR fines you if they see you bonking.",
+			order = 2,
+			buttons = { btn(fmt(Config.HR_COST) .. " 🪙", S.coins >= Config.HR_COST, function()
+				buy(Config.HR_COST, "HireHR")
+			end) },
+		})
+	end
+	for fi, f in ipairs(S.fl) do
+		if not f.u then
+			continue
+		end
+		local n, owed, strike = 0, 0, 0
+		for _, d in ipairs(f.d) do
+			if d.w then
+				n += 1
+				owed += Economy.owed(S, fi, d)
+				if d.up >= Config.STRIKE then
+					strike += 1
+				end
+			end
+		end
+		if n == 0 then
+			continue
+		end
+		table.insert(rows, {
+			key = "f" .. fi,
+			title = string.format("Floor %d · %s", fi, Config.Floors[fi].name),
+			sub = string.format("%d worker%s · owed %s 🪙%s", n, if n == 1 then "" else "s", fmt(owed), if strike > 0 then " · 🪧 " .. strike .. " on strike" else ""),
+			order = 10 + fi,
+			active = strike > 0,
+			buttons = { btn("Pay floor", owed > 0, function()
+				act("PayAll", fi)
+			end, C.good) },
+		})
+	end
+	Kit.rows(rows)
+	Kit.footer({ { text = "💸 Pay everyone", enabled = true, color = C.good, onClick = function()
+		act("PayAll")
+	end } })
+end
+
+-- ===== upgrades (salary + bats) =====
+renderers.upgrades = function()
+	local S = Store.S
+	open("upgrades", "💵 Upgrades")
+	local rows: { Kit.Row } = {
+		{ key = "hsal", title = "Salary tier", sub = "Higher pay = more output from every worker (and higher wages).", header = true, order = 1 },
+	}
+	for i, t in ipairs(Config.Salaries) do
+		local b
+		if i <= S.sal then
+			b = btn(if i == S.sal then "Current" else "Owned", false, function() end)
+		elseif i == S.sal + 1 then
+			b = btn(fmt(t.cost) .. " 🪙", S.coins >= t.cost, function()
+				buy(t.cost, "BuySalary", i)
+			end)
+		else
+			b = btn("🔒", false, function() end)
+		end
+		table.insert(rows, {
+			key = "sal" .. i,
+			title = t.name,
+			sub = string.format("x%g output · %d%% of output paid as wages", t.mult, math.floor(Config.WAGE_SHARE[i] * 100 + 0.5)),
+			order = 1 + i,
+			active = i == S.sal,
+			buttons = { b },
+		})
+	end
+	table.insert(rows, { key = "hbat", title = "Bonk tools", sub = "Slapstick only: bonks give coins (x3 on slackers). Watch out for cameras and HR!", header = true, order = 20 })
+	for i, b in ipairs(Config.Bats) do
+		local spec
+		if i <= S.bat then
+			spec = btn(if i == S.eq then "Equipped" else "Equip", i ~= S.eq, function()
+				act("EquipBat", i)
+			end, C.blue)
+		elseif i == S.bat + 1 then
+			spec = btn(fmt(b.cost) .. " 🪙", S.coins >= b.cost, function()
+				buy(b.cost, "BuyBat", i)
+			end)
+		else
+			spec = btn("🔒", false, function() end)
+		end
+		table.insert(rows, {
+			key = "bat" .. i,
+			title = b.name,
+			sub = string.format("+%s per bonk · +%g%% of floor income", fmt(b.b), b.p * 100),
+			order = 20 + i,
+			active = i == S.eq,
+			buttons = { spec },
+		})
+	end
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== floors / elevator =====
+renderers.floors = function()
+	local S = Store.S
+	local x = Store.x
+	open("floors", "🛗 Elevator")
+	local rows: { Kit.Row } = {}
+	local here = x.loc
+	local visiting = here.host ~= me.UserId
+	if visiting then
+		table.insert(rows, { key = "home", title = "🏠 Back to my tower", order = 0, buttons = { btn("Go", true, function()
+			act("GoHome")
+			Panels.close()
+		end, C.blue) } })
+	end
+	local phLevel = #Config.Floors + 1
+	local phOk = S.fl[#Config.Floors].u
+	table.insert(rows, {
+		key = "ph",
+		title = "👑 Penthouse",
+		sub = if S.ph.u then string.format("Glass suite · +%d%% income from decor", math.floor((x.phB or 0) * 100 + 0.5))
+			elseif phOk then "Double-height glass suite with spiral stairs and a mezzanine. Decor gives permanent income bonuses."
+			else "Own Floor 10 to unlock",
+		order = 1,
+		active = not visiting and here.level == phLevel,
+		buttons = { if S.ph.u then btn(if not visiting and here.level == phLevel then "You are here" else "Go", visiting or here.level ~= phLevel, function()
+			act("Elevator", phLevel)
+			Panels.close()
+		end, C.blue) elseif phOk then btn(fmt(Config.PH_COST) .. " 🪙", S.coins >= Config.PH_COST, function()
+			buy(Config.PH_COST, "UnlockPH")
+			Panels.close()
+		end) else btn("🔒 Locked", false, function() end) },
+	})
+	for fi = #Config.Floors, 1, -1 do
+		local f = S.fl[fi]
+		local fl = Config.Floors[fi]
+		local isHere = not visiting and here.kind == "floor" and here.level == fi
+		local b
+		if f.u then
+			b = btn(if isHere then "You are here" else "Go", not isHere, function()
+				act("Elevator", fi)
+				Panels.close()
+			end, C.blue)
+		elseif fi == 1 or S.fl[fi - 1].u then
+			b = btn(fmt(fl.cost) .. " 🪙", S.coins >= fl.cost, function()
+				buy(fl.cost, "UnlockFloor", fi)
+				Panels.close()
+			end)
+		else
+			b = btn("🔒", false, function() end)
+		end
+		table.insert(rows, {
+			key = "f" .. fi,
+			title = string.format("Floor %d · %s", fi, fl.name),
+			sub = if f.u then string.format("x%s output · %s/s now", fmt(fl.mult), fmt(Economy.floorCps(S, fi))) else string.format("x%s output per worker", fmt(fl.mult)),
+			order = 10 + (#Config.Floors - fi),
+			active = isHere,
+			buttons = { b },
+		})
+	end
+	local inLobby = not visiting and here.kind == "lobby"
+	table.insert(rows, { key = "lobby", title = "Lobby", sub = "Ground floor, out to the city", order = 50, active = inLobby,
+		buttons = { btn(if inLobby then "You are here" else "Go", not inLobby, function()
+			act("Elevator", 0)
+			Panels.close()
+		end, C.blue) } })
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== penthouse decor =====
+renderers.penthouse = function()
+	local S = Store.S
+	local x = Store.x
+	open("penthouse", "👑 Penthouse decor")
+	local rows: { Kit.Row } = {}
+	if not S.ph.u then
+		table.insert(rows, { key = "locked", title = "Penthouse locked", sub = "Own Floor 10, then unlock the penthouse in the elevator (" .. fmt(Config.PH_COST) .. " 🪙).", order = 1 })
+		Kit.rows(rows)
+		Kit.footer({ { text = "👥 Visit friends", enabled = true, color = C.blue, onClick = function()
+			Panels.open("visit")
+		end } })
+		return
+	end
+	table.insert(rows, { key = "bonus", title = string.format("Decor bonus: +%d%% income", math.floor((x.phB or 0) * 100 + 0.5)),
+		sub = "Every item you own adds a permanent bonus, even when it isn't on display.", order = 0 })
+	local order = 1
+	for _, spot in ipairs(Catalog.Spots) do
+		local owned = S.ph.o[spot.key] or 0
+		local shown = S.ph.e[spot.key] or 0
+		order += 1
+		local hdr = spot.emoji .. " " .. spot.name
+		if spot.vip then
+			hdr ..= " · 💎 VIP"
+		end
+		table.insert(rows, {
+			key = "h" .. spot.key,
+			title = hdr,
+			sub = if shown > 0 then "Showing: " .. spot.items[shown].name else "Nothing on display",
+			header = true,
+			order = order,
+			buttons = if shown > 0 then { btn("Hide", true, function()
+				act("SetDecor", spot.key, 0)
+			end, C.off) } else nil,
+		})
+		for t, item in ipairs(spot.items) do
+			order += 1
+			local has = bit32.btest(owned, bit32.lshift(1, t - 1))
+			local bonus = item.bonus or Config.PH_BONUS[t]
+			local b
+			if has then
+				b = btn(if shown == t then "On display" else "Show", shown ~= t, function()
+					act("SetDecor", spot.key, t)
+				end, C.blue)
+			elseif spot.vip and not x.passes.vip then
+				b = btn("💎 Get pass", true, function()
+					act("BuyDecor", spot.key, t)
+				end, C.blue)
+			else
+				b = btn(fmt(item.cost) .. " 🪙", S.coins >= item.cost, function()
+					buy(item.cost, "BuyDecor", spot.key, t)
+				end)
+			end
+			table.insert(rows, {
+				key = spot.key .. t,
+				title = item.name,
+				sub = string.format("%s · +%d%% income", item.desc, math.floor(bonus * 100 + 0.5)),
+				order = order,
+				active = shown == t,
+				buttons = { b },
+			})
+		end
+	end
+	Kit.rows(rows)
+	Kit.footer({ { text = "👥 Visit friends", enabled = true, color = C.blue, onClick = function()
+		Panels.open("visit")
+	end } })
+end
+
+-- ===== visiting =====
+renderers.visit = function(a)
+	local S = Store.S
+	local x = Store.x
+	open("visit", "👥 Visit a penthouse")
+	local rows: { Kit.Row } = {}
+	local labels = { friends = "Friends only", everyone = "Everyone", nobody = "Nobody" }
+	local nextMode = { friends = "everyone", everyone = "nobody", nobody = "friends" }
+	table.insert(rows, {
+		key = "mine",
+		title = "Who can visit your penthouse",
+		sub = labels[S.set.visitors] or "Friends only",
+		order = 0,
+		buttons = { btn("Change", true, function()
+			act("Setting", "visitors", nextMode[S.set.visitors] or "friends")
+		end, C.off) },
+	})
+	if x.loc.host ~= me.UserId then
+		table.insert(rows, { key = "home", title = "🏠 Back to my tower", order = 1, buttons = { btn("Go", true, function()
+			act("GoHome")
+			Panels.close()
+		end, C.blue) } })
+	end
+	local hostId = a and a.host
+	local n = 0
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= me then
+			n += 1
+			table.insert(rows, {
+				key = "p" .. p.UserId,
+				title = p.DisplayName .. "'s penthouse",
+				sub = "@" .. p.Name,
+				order = if p.UserId == hostId then 2 else 10 + n,
+				active = p.UserId == hostId,
+				buttons = { btn("Visit", true, function()
+					act("Visit", p.UserId)
+					Panels.close()
+				end, C.blue) },
+			})
+		end
+	end
+	if n == 0 then
+		table.insert(rows, { key = "none", title = "Nobody else is in this server yet", sub = "Invite a friend: they'll get their own tower next to yours.", order = 5 })
+	end
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== ranks =====
+local ranksCache: any = nil
+local ranksAt = 0
+renderers.ranks = function()
+	local S = Store.S
+	open("ranks", "🏆 Leaderboards")
+	if os.clock() - ranksAt > 30 then
+		ranksAt = os.clock()
+		task.spawn(function()
+			local ok, res = pcall(function()
+				return Net.func("Ranks"):InvokeServer()
+			end)
+			if ok then
+				ranksCache = res
+				if current and current.name == "ranks" then
+					Panels.render()
+				end
+			end
+		end)
+	end
+	local rows: { Kit.Row } = {
+		{ key = "you", title = "You", sub = string.format("Best money: %s 🪙 · Floor 10: %s", fmt(S.best), if S.f10 then Format.time(S.f10) else "not yet"), order = 0 },
+		{ key = "hm", title = "Richest bosses", header = true, order = 1 },
+		{ key = "hf", title = "Fastest to Floor 10", header = true, order = 100 },
+	}
+	local rc = ranksCache or { money = {}, f10 = {} }
+	for i, r in ipairs(rc.money) do
+		table.insert(rows, { key = "m" .. i, title = string.format("%d. %s", i, r.name), sub = fmt(r.value) .. " 🪙", order = 1 + i, active = r.userId == me.UserId })
+	end
+	for i, r in ipairs(rc.f10) do
+		table.insert(rows, { key = "t" .. i, title = string.format("%d. %s", i, r.name), sub = Format.time(r.value), order = 100 + i, active = r.userId == me.UserId })
+	end
+	if #rc.money == 0 then
+		table.insert(rows, { key = "m0", title = "Loading...", sub = "Leaderboards refresh every couple of minutes.", order = 2 })
+	end
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== settings =====
+renderers.settings = function()
+	local S = Store.S
+	open("settings", "⚙️ Settings")
+	local labels = { friends = "Friends only", everyone = "Everyone", nobody = "Nobody" }
+	local nextMode = { friends = "everyone", everyone = "nobody", nobody = "friends" }
+	Kit.rows({
+		{ key = "fp", title = "First-person view in the office", sub = if S.set.fp then "On" else "Off", order = 1,
+			buttons = { btn(if S.set.fp then "Turn off" else "Turn on", true, function()
+				act("Setting", "fp", not S.set.fp)
+			end, C.off) } },
+		{ key = "mute", title = "Sound effects", sub = if S.set.mute then "Muted" else "On", order = 2,
+			buttons = { btn(if S.set.mute then "Unmute" else "Mute", true, function()
+				act("Setting", "mute", not S.set.mute)
+			end, C.off) } },
+		{ key = "vis", title = "Penthouse visitors", sub = labels[S.set.visitors] or "Friends only", order = 3,
+			buttons = { btn("Change", true, function()
+				act("Setting", "visitors", nextMode[S.set.visitors] or "friends")
+			end, C.off) } },
+		{ key = "restart", title = "Start a new company", sub = "Resets floors, staff and coins. Keeps your bats, penthouse decor and leaderboard records.", order = 10,
+			buttons = { btn("Restart", true, function()
+				Kit.ask("Start over with a brand new company? This can't be undone.", "Start over", function()
+					act("Restart", "confirm")
+					Panels.close()
+				end)
+			end, C.bad) } },
+	})
+	Kit.footer({})
+end
+
+-- ===== bankrupt =====
+renderers.bankrupt = function()
+	open("bankrupt", "📉 Bankrupt!")
+	Kit.rows({
+		{ key = "b", title = "Everyone's gone and you can't afford to hire.", sub = "Start a new company. You keep your bats, penthouse decor and leaderboard records.", order = 1 },
+	})
+	Kit.footer({ { text = "🔄 Start a new company", enabled = true, color = C.gold, onClick = function()
+		act("Restart", "confirm")
+		Panels.close()
+	end } })
+end
+
+return Panels

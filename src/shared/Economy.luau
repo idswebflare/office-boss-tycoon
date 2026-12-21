@@ -1,0 +1,389 @@
+--!strict
+-- Pure economy maths, shared by server (authoritative) and client (price labels).
+-- Mirrors cost()/deskCost()/wcps()/wageFor()/reserve() from the original game.
+
+local Config = require(script.Parent.Config)
+local PenthouseCatalog = require(script.Parent.PenthouseCatalog)
+
+export type Desk = {
+	o: boolean, -- owned (desk built)
+	pp: number, -- price paid (refund); -1 = unknown
+	w: string?, -- role key, nil = empty
+	nm: string, -- custom name
+	br: boolean, -- PC crashed
+	fx: number, -- reboot hits so far
+	ft: number, -- IT auto-fix timer
+	cm: number, -- complaining (angry) timer
+	slk: number, -- slacking timer
+	slt: boolean, -- slacking = asleep (else on phone)
+	aw: number, -- away (break / lunch) timer
+	ab: boolean, -- away on lunch
+	lt: number, -- lunch countdown
+	up: number, -- days unpaid
+	sk: boolean, -- strike announced
+	bt: number, -- treat boost timer
+	bm: number, -- treat boost multiplier
+	rd: number, -- day a treat was last given
+	stun: number,
+	sl: number, -- slowed (neighbour quit) timer
+	bb: number,
+	hk: number, -- look seed
+}
+
+export type FloorState = { u: boolean, st: number, nc: number, d: { Desk } }
+
+export type State = {
+	v: number,
+	coins: number,
+	best: number,
+	sal: number,
+	bat: number,
+	eq: number,
+	day: number,
+	tm: number,
+	hr: { up: number, sk: boolean }?,
+	ot: number,
+	nn: number,
+	bk: boolean,
+	pt: number,
+	f10: number?,
+	fl: { FloorState },
+	ph: { u: boolean, o: { [string]: number }, e: { [string]: number } },
+	set: { visitors: string, fp: boolean, mute: boolean },
+	last: number,
+	hrStart: boolean?,
+}
+
+local Economy = {}
+
+function Economy.newDesk(owned: boolean): Desk
+	return {
+		o = owned,
+		pp = -1,
+		w = nil,
+		nm = "",
+		br = false,
+		fx = 0,
+		ft = 0,
+		cm = 0,
+		slk = 0,
+		slt = false,
+		aw = 0,
+		ab = false,
+		lt = 0,
+		up = 0,
+		sk = false,
+		bt = 0,
+		bm = 1,
+		rd = 0,
+		stun = 0,
+		sl = 0,
+		bb = 0,
+		hk = 1,
+	}
+end
+
+function Economy.fresh(): State
+	local fl = {}
+	for i = 1, #Config.Floors do
+		local d = {}
+		for j = 1, Config.DESKS do
+			d[j] = Economy.newDesk(i == 1 and j == 1)
+		end
+		fl[i] = { u = i == 1, st = 0, nc = 70 + math.random() * 70, d = d }
+	end
+	fl[1].d[1].w = "analyst"
+	fl[1].d[1].pp = 0
+	return {
+		v = Config.SaveVersion,
+		coins = Config.START_COINS,
+		best = Config.START_COINS,
+		sal = 1,
+		bat = 1,
+		eq = 1,
+		day = 1,
+		tm = Config.START_TIME,
+		hr = if Config.HR_AT_START then { up = 0, sk = false } else nil,
+		ot = 0,
+		nn = 0,
+		bk = false,
+		pt = 0,
+		f10 = nil,
+		fl = fl,
+		ph = { u = false, o = {}, e = {} },
+		set = { visitors = "friends", fp = true, mute = false },
+		last = os.time(),
+		hrStart = Config.HR_AT_START,
+	}
+end
+
+-- Fill in any fields missing from an older save.
+function Economy.migrate(s: any): State
+	local base = Economy.fresh()
+	if type(s) ~= "table" or type(s.fl) ~= "table" or #s.fl ~= #Config.Floors then
+		return base
+	end
+	for k, v in pairs(base :: any) do
+		if s[k] == nil and k ~= "hr" and k ~= "f10" and k ~= "hrStart" then
+			s[k] = v
+		end
+	end
+	for i, f in ipairs(s.fl) do
+		if type(f.d) ~= "table" or #f.d ~= Config.DESKS then
+			f.d = base.fl[i].d
+		end
+		for _, d in ipairs(f.d) do
+			for k, v in pairs(Economy.newDesk(false) :: any) do
+				if d[k] == nil and k ~= "w" then
+					d[k] = v
+				end
+			end
+		end
+	end
+	s.ph.o = s.ph.o or {}
+	s.ph.e = s.ph.e or {}
+	s.set = s.set or base.set
+	if s.eq > s.bat then
+		s.eq = s.bat
+	end
+	-- saves from before "HR at start" get HR once
+	if Config.HR_AT_START and not s.hrStart then
+		s.hr = s.hr or { up = 0, sk = false }
+		s.hrStart = true
+	end
+	return s :: State
+end
+
+-- ===== counts =====
+function Economy.count(S: State, fi: number, role: string): number
+	local n = 0
+	for _, d in ipairs(S.fl[fi].d) do
+		if d.w == role then
+			n += 1
+		end
+	end
+	return n
+end
+
+function Economy.has(S: State, fi: number, role: string): boolean
+	for _, d in ipairs(S.fl[fi].d) do
+		if d.w == role then
+			return true
+		end
+	end
+	return false
+end
+
+function Economy.ownedDesks(S: State, fi: number): number
+	local n = 0
+	for _, d in ipairs(S.fl[fi].d) do
+		if d.o then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- ===== cost curves (identical to the original) =====
+local DSK, AN = {}, {}
+do
+	for i = 1, #Config.Floors do
+		if i == 1 then
+			DSK[i] = { s = 250, g = 1.35 }
+			AN[i] = { s = 150, g = 1.3 }
+		else
+			local pd, pa = DSK[i - 1], AN[i - 1]
+			DSK[i] = { s = 1.2 * pd.s * pd.g ^ 11, g = 1.08 }
+			AN[i] = { s = 1.2 * pa.s * pa.g ^ 11, g = 1.08 }
+		end
+	end
+end
+
+function Economy.hireCost(S: State, role: string, fi: number): number
+	local n = Economy.count(S, fi, role)
+	if role == "analyst" then
+		return math.ceil(AN[fi].s * AN[fi].g ^ n)
+	end
+	return math.ceil(Config.Roles[role].cost * 1.3 ^ n * 4 ^ (fi - 1))
+end
+
+function Economy.deskCost(S: State, fi: number): number
+	return math.ceil(DSK[fi].s * DSK[fi].g ^ math.max(0, Economy.ownedDesks(S, fi) - 1))
+end
+
+function Economy.deskRefund(S: State, fi: number, d: Desk): number
+	if d.pp >= 0 then
+		return d.pp
+	end
+	return math.ceil(DSK[fi].s * DSK[fi].g ^ math.max(0, Economy.ownedDesks(S, fi) - 2))
+end
+
+-- ===== output =====
+function Economy.base(S: State, fi: number, role: string): number
+	return Config.Roles[role].out * Config.Floors[fi].mult * Config.Salaries[S.sal].mult * Config.PACE
+end
+
+function Economy.working(d: Desk): boolean
+	return d.w ~= nil and not d.br and d.cm <= 0 and d.slk <= 0 and d.aw <= 0 and d.up < Config.STRIKE
+end
+
+function Economy.workerCps(S: State, fi: number, d: Desk): number
+	if not Economy.working(d) then
+		return 0
+	end
+	local f = S.fl[fi]
+	local b = Economy.base(S, fi, d.w :: string)
+	if d.w ~= "leader" and Economy.has(S, fi, "leader") then
+		b *= 1.2
+	end
+	if f.st > 50 then
+		b *= 1.1
+	end
+	if d.sl > 0 then
+		b *= 0.8
+	end
+	if d.bt > 0 then
+		b *= d.bm
+	end
+	if S.ot > 0 then
+		b *= 2
+	end
+	return b
+end
+
+function Economy.floorCps(S: State, fi: number): number
+	local f = S.fl[fi]
+	if not f.u then
+		return 0
+	end
+	local t = 0
+	for _, d in ipairs(f.d) do
+		t += Economy.workerCps(S, fi, d)
+	end
+	return t
+end
+
+function Economy.phBonus(S: State, vip: boolean?): number
+	local b = 0
+	for _, spot in ipairs(PenthouseCatalog.Spots) do
+		if spot.vip and not vip then
+			continue
+		end
+		local owned = S.ph.o[spot.key] or 0
+		for t = 1, #spot.items do
+			if bit32.btest(owned, bit32.lshift(1, t - 1)) then
+				b += spot.items[t].bonus or Config.PH_BONUS[t]
+			end
+		end
+	end
+	return b
+end
+
+function Economy.totalCps(S: State, doubleIncome: boolean, vip: boolean?): number
+	local t = 0
+	for fi = 1, #S.fl do
+		t += Economy.floorCps(S, fi)
+	end
+	t *= 1 + Economy.phBonus(S, vip)
+	if doubleIncome then
+		t *= 2
+	end
+	return t
+end
+
+-- ===== wages =====
+local function wageBase(role: string): number
+	return if role == "it" then 25 else Config.Roles[role].out
+end
+
+function Economy.wageFor(S: State, role: string, fi: number): number
+	return math.ceil(
+		wageBase(role)
+			* Config.Floors[fi].mult
+			* Config.Salaries[S.sal].mult
+			* Config.PACE
+			* Config.DAY
+			* Config.WAGE_SHARE[S.sal]
+	)
+end
+
+function Economy.owed(S: State, fi: number, d: Desk): number
+	if not d.w then
+		return 0
+	end
+	return math.ceil(Economy.wageFor(S, d.w, fi) * (d.up or 0))
+end
+
+function Economy.dailyBill(S: State): number
+	local t = 0
+	for fi, f in ipairs(S.fl) do
+		for _, d in ipairs(f.d) do
+			if d.w then
+				t += Economy.wageFor(S, d.w, fi)
+			end
+		end
+	end
+	return t
+end
+
+function Economy.hrWage(S: State): number
+	return math.max(60, math.ceil(0.08 * Economy.dailyBill(S)))
+end
+
+function Economy.hrOwed(S: State): number
+	if not S.hr then
+		return 0
+	end
+	return math.ceil(Economy.hrWage(S) * S.hr.up)
+end
+
+-- Coins that workers close to striking are owed; spending below this triggers a warning.
+function Economy.reserve(S: State): number
+	local r = 0
+	for fi, f in ipairs(S.fl) do
+		for _, d in ipairs(f.d) do
+			if d.w and d.up >= Config.STRIKE - 2 then
+				r += math.ceil(Economy.wageFor(S, d.w, fi) * math.max(Config.STRIKE, d.up))
+			end
+		end
+	end
+	if S.hr and S.hr.up >= Config.STRIKE - 2 then
+		r += math.ceil(Economy.hrWage(S) * math.max(Config.STRIKE, S.hr.up))
+	end
+	return r
+end
+
+-- ===== misc prices =====
+function Economy.treatCost(S: State, fi: number, d: Desk, i: number): number
+	local tr = Config.Treats[i]
+	local b = if d.w then Economy.base(S, fi, d.w) else 0
+	return math.ceil(math.max(tr.c * 4 ^ (fi - 1), b * tr.k))
+end
+
+function Economy.nameCost(S: State): number
+	return math.ceil(2500 * 2.5 ^ (S.nn or 0))
+end
+
+function Economy.layoffCost(S: State, fi: number, d: Desk): number
+	return math.ceil(math.max(S.coins * 0.1, 0.25 * Economy.hireCost(S, d.w :: string, fi)))
+end
+
+function Economy.itCallout(fi: number): number
+	return 200 * 4 ^ (fi - 1)
+end
+
+function Economy.bonkGain(S: State, fi: number, slack: boolean, floorCps: number): number
+	local b = Config.Bats[S.eq]
+	local g = b.b * Config.Floors[fi].mult ^ 0.75 + floorCps * b.p * (1 + 0.15 * (fi - 1))
+	if slack then
+		g *= 3
+	end
+	return g
+end
+
+function Economy.fine(S: State, fi: number, cps: number): number
+	local f = Config.FINE_BASE * 4 ^ (fi - 1) + cps * Config.FINE_SECONDS
+	return math.floor(math.max(0, math.min(f, S.coins * Config.FINE_MAX_SHARE)))
+end
+
+return Economy

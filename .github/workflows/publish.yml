@@ -1,0 +1,66 @@
+# Builds the game with Rojo and publishes it to Roblox on every push to main.
+# One-time setup (repo Settings > Secrets and variables > Actions):
+#   Secret   ROBLOX_API_KEY   an Open Cloud API key with the universe:publish permission for this game
+#   Variable ROBLOX_PLACE_ID  the place's ID (Creator Dashboard > your game > Places > click the place: it's in the URL)
+name: Publish to Roblox
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: roblox-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rojo 7.4.4
+        run: |
+          curl -sSL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.4.4/rojo-7.4.4-linux-x86_64.zip
+          unzip -q rojo.zip
+          chmod +x rojo
+
+      - name: Build the place
+        run: ./rojo build default.project.json -o game.rbxl
+
+      - name: Publish to Roblox
+        env:
+          API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${API_KEY}" ] || [ -z "${PLACE_ID}" ]; then
+            echo "::error::Add the ROBLOX_API_KEY secret and the ROBLOX_PLACE_ID variable in the repo settings"
+            exit 1
+          fi
+          resp=$(curl -sS -w '\n%{http_code}' -X PATCH "https://apis.roblox.com/assets/v1/assets/${PLACE_ID}" \
+            -H "x-api-key: ${API_KEY}" \
+            --form-string "request={\"assetId\": ${PLACE_ID}, \"assetType\": \"Place\", \"published\": true}" \
+            -F "fileContent=@game.rbxl;type=application/octet-stream")
+          code=$(tail -n1 <<<"$resp")
+          body=$(sed '$d' <<<"$resp")
+          echo "Upload: HTTP ${code} ${body}"
+          if [ "${code}" != "200" ]; then
+            echo "::error::Roblox refused the upload (HTTP ${code}). Check the API key's permission (universe:publish), its allowed IPs (0.0.0.0/0) and the place ID."
+            exit 1
+          fi
+          op=$(jq -r '.path' <<<"$body")
+          for i in $(seq 1 36); do
+            sleep 5
+            r=$(curl -sS "https://apis.roblox.com/assets/v1/${op}" -H "x-api-key: ${API_KEY}")
+            if [ "$(jq -r '.done // false' <<<"$r")" = "true" ]; then
+              if jq -e '.error' <<<"$r" >/dev/null; then
+                echo "::error::Publish failed: $(jq -c '.error' <<<"$r")"
+                exit 1
+              fi
+              echo "✅ Published version $(jq -r '.response.revisionId' <<<"$r"). Rejoin the game on your phone to play it."
+              exit 0
+            fi
+          done
+          echo "::error::Timed out waiting for Roblox to finish processing"
+          exit 1

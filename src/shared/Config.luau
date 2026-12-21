@@ -1,0 +1,260 @@
+--!strict
+-- Office Boss Tycoon: every tuning number lives here.
+-- Ported 1:1 from The Sweatshop 3D (dev/game_source.html, "DATA" section) unless marked [NEW].
+-- Indexes are 1-based in Luau (floor 1..10, salary tier 1..6, bat 1..6).
+
+local Config = {}
+
+Config.GameName = "Office Boss Tycoon"
+Config.SaveVersion = 1
+
+-- ===== core timing =====
+Config.DAY = 90 -- seconds per in-game day
+Config.STRIKE = 7 -- days unpaid before a worker strikes
+Config.QUIT = 14 -- days unpaid before a worker quits
+Config.PACE = 0.35 -- global output multiplier
+Config.HR_COST = 20000
+Config.DESKS = 12
+Config.START_COINS = 150
+Config.START_TIME = 0.3 -- time of day at a fresh start (0..1)
+Config.OFFLINE_CAP = 7200 -- seconds of offline progress, same as the original catchUp()
+Config.SIM_STEP = 0.25 -- server simulation tick (seconds)
+Config.SYNC_RATE = 0.5 -- seconds between state snapshots sent to the owner
+
+-- ===== roles =====
+export type Role = {
+	key: string,
+	name: string,
+	cost: number,
+	out: number,
+	limit: number,
+	desc: string,
+	shirt: Color3,
+	acc: string,
+}
+
+Config.RoleOrder = { "analyst", "pioneer", "leader", "it" }
+Config.Roles = {
+	analyst = {
+		key = "analyst",
+		name = "Service Desk Analyst",
+		cost = 150,
+		out = 3,
+		limit = 12,
+		desc = "Baseline ticket cruncher.",
+		shirt = Color3.fromHex("3b6fd8"),
+		acc = "headset",
+	},
+	pioneer = {
+		key = "pioneer",
+		name = "Pioneer",
+		cost = 3000,
+		out = 35,
+		limit = 3,
+		desc = "High-output specialist.",
+		shirt = Color3.fromHex("e0702a"),
+		acc = "lanyard",
+	},
+	leader = {
+		key = "leader",
+		name = "Team Leader",
+		cost = 30000,
+		out = 120,
+		limit = 1,
+		desc = "+20% output for floor mates. Bonks cause less stress.",
+		shirt = Color3.fromHex("7449d6"),
+		acc = "tie",
+	},
+	it = {
+		key = "it",
+		name = "IT Support",
+		cost = 15000,
+		out = 0,
+		limit = 1,
+		desc = "Auto-reboots crashed PCs in 3-5s and halves crash chance.",
+		shirt = Color3.fromHex("139a72"),
+		acc = "glasses",
+	},
+} :: { [string]: Role }
+
+-- ===== floors: {name, unlock cost, output multiplier} =====
+Config.Floors = {
+	{ name = "Basement Helpdesk", cost = 0, mult = 1 },
+	{ name = "Tier 1 Operations", cost = 4e4, mult = 3.5 },
+	{ name = "Technical Support", cost = 3e5, mult = 12 },
+	{ name = "Escalations & QA", cost = 2e6, mult = 45 },
+	{ name = "Systems Engineering", cost = 1.5e7, mult = 160 },
+	{ name = "Cloud Architecture", cost = 1e8, mult = 600 },
+	{ name = "Cyber Defense Hub", cost = 7e8, mult = 2200 },
+	{ name = "AI Integration Wing", cost = 5e9, mult = 8000 },
+	{ name = "Strategic Operations", cost = 3.5e10, mult = 3e4 },
+	{ name = "Executive Suite", cost = 2.5e11, mult = 1.2e5 },
+}
+
+-- per-floor theme: carpet, wall, accent, partition
+Config.Themes = {
+	{ c = "6a6e74", w = "c9c3b6", a = "7d7466", p = "6c7480" },
+	{ c = "47556a", w = "d3d6db", a = "2e74d6", p = "5b6c84" },
+	{ c = "3f5d54", w = "dcdad2", a = "11935f", p = "58756a" },
+	{ c = "6a4646", w = "dcd3c9", a = "c0392b", p = "7a5a5a" },
+	{ c = "37435f", w = "d4dbe6", a = "5b8def", p = "4e5d7e" },
+	{ c = "40465f", w = "e7eaf0", a = "0fb5d4", p = "55607a" },
+	{ c = "253236", w = "a7b1b6", a = "00c08a", p = "34464b" },
+	{ c = "3a3150", w = "dfd9ec", a = "9b5cf0", p = "574a72" },
+	{ c = "4a3f2e", w = "e8e1d4", a = "d97706", p = "6b5c46" },
+	{ c = "2e2216", w = "f1ead8", a = "f6c343", p = "5a4630" },
+}
+
+-- ===== salary tiers: {name, cost, output multiplier}; WAGE_SHARE = share of output paid as wages =====
+Config.Salaries = {
+	{ name = "Minimum Wage", cost = 0, mult = 1 },
+	{ name = "Living Wage", cost = 8e3, mult = 1.6 },
+	{ name = "Above Market", cost = 6e4, mult = 2.5 },
+	{ name = "Golden Handcuffs", cost = 6e5, mult = 4 },
+	{ name = "Executive Equity", cost = 1e7, mult = 7 },
+	{ name = "Infinite Stock Options", cost = 3e8, mult = 12 },
+}
+Config.WAGE_SHARE = { 0.15, 0.20, 0.26, 0.33, 0.40, 0.48 }
+
+-- ===== bonk tools [NEW names: kid-friendly, all clearly toys]. b = flat coins, p = share of floor cps =====
+Config.Bats = {
+	{ name = "Foam Bat", cost = 0, b = 4, p = 0.01, color = Color3.fromHex("9a6436"), metal = 0 },
+	{ name = "Pool Noodle", cost = 5e3, b = 18, p = 0.015, color = Color3.fromHex("ff7ac8"), metal = 0 },
+	{ name = "Squeaky Hammer", cost = 1.5e5, b = 80, p = 0.02, color = Color3.fromHex("e23b3b"), metal = 0 },
+	{ name = "Rubber Chicken", cost = 6e6, b = 400, p = 0.03, color = Color3.fromHex("f2d04e"), metal = 0 },
+	{ name = "Golden Gavel", cost = 4e8, b = 2500, p = 0.04, color = Color3.fromHex("f2c14e"), metal = 1 },
+	{ name = "Quantum Boinger", cost = 4e10, b = 16000, p = 0.05, color = Color3.fromHex("22d3ee"), metal = 0.3, glow = true },
+}
+Config.SWING_TIME = 0.34
+Config.BONK_RANGE = 12 -- studs, server-side check from character to the worker's seat
+Config.FIX_HITS = 3
+
+-- security cameras per floor (index = floor)
+Config.CamCount = { 0, 1, 2, 3, 3, 3, 4, 4, 4, 4 }
+Config.CAM_RADIUS = 2.1 -- metres
+-- [CHANGED for younger players] fines are small, slower to repeat, and bonking a slacker is never fined.
+-- Original: 20% of coins (min 120 x 4^floor) every 8 s.
+Config.FINE_BASE = 15 -- coins, x4 per floor
+Config.FINE_SECONDS = 4 -- plus this many seconds of income
+Config.FINE_MAX_SHARE = 0.05 -- never more than 5% of your coins
+Config.FINE_COOLDOWN = 20
+Config.FINE_SLACKERS = false -- false = bonking a slacker is always allowed
+
+-- [CHANGED] every company starts with HR, who pays wages automatically and never quits
+Config.HR_AT_START = true
+Config.HR_CAN_QUIT = false
+
+-- ===== treats: t = seconds, m = output mult, k = cost as seconds of base output, c = min cost =====
+Config.Treats = {
+	{ name = "Chocolate Bar", emoji = "🍫", t = 25, m = 1.3, k = 6, c = 60 },
+	{ name = "Coffee", emoji = "☕", t = 45, m = 1.45, k = 13, c = 110 },
+}
+
+-- ===== gifts =====
+Config.GIFT_CHECK = 45 -- seconds between gift rolls
+Config.GIFT_CHANCE = 0.2
+Config.GIFT_LIFETIME = 15
+Config.GIFT_GAP = 100
+
+-- ===== penthouse =====
+Config.PH_COST = 5e11
+Config.PH_BONUS = { 0.02, 0.05, 0.10, 0.20 } -- permanent income bonus per owned item, by tier
+
+-- ===== leaderboards =====
+Config.Stores = {
+	Player = "OBT_Player_v1",
+	BestMoney = "OBT_BestMoney_v1",
+	Floor10Time = "OBT_Floor10Time_v1",
+}
+Config.LEADERBOARD_REFRESH = 90
+Config.LEADERBOARD_SIZE = 25
+
+-- ===== monetisation [NEW]. Put your real IDs here after creating the passes on the Creator Dashboard. 0 = off =====
+Config.GamePasses = {
+	DoubleIncome = 0, -- x2 passive income
+	VipDecor = 0, -- unlocks the "Golden Statue of You" penthouse spot
+}
+
+-- ===== sounds [NEW]. Swap for Creator Store audio IDs ("rbxassetid://123") when you pick your own =====
+Config.Sounds = {
+	bonk = "rbxasset://sounds/swordslash.wav",
+	coin = "rbxasset://sounds/electronicpingshort.wav",
+	whoosh = "rbxasset://sounds/swordlunge.wav",
+	click = "rbxasset://sounds/button.wav",
+	ding = "rbxasset://sounds/electronicpingshort.wav",
+	error = "rbxasset://sounds/clickfast.wav",
+	build = "rbxasset://sounds/snap.mp3",
+	cash = "rbxasset://sounds/electronicpingshort.wav",
+	alarm = "rbxasset://sounds/clickfast.wav",
+	gift = "rbxasset://sounds/electronicpingshort.wav",
+}
+
+-- ===== imported mesh colours [NEW] =====
+-- Imported Blender meshes arrive as MeshParts named after their Blender material (see tools/blender).
+-- These are the original game's material colours; Build.placeAsset applies them on import.
+Config.MeshMaterials = {
+	leather = { "8a4a24", "Leather", 0 },
+	velvet = { "1f5f48", "Fabric", 0 },
+	boucle = { "ece7df", "Fabric", 0 },
+	blackleather = { "141416", "Leather", 0 },
+	gold = { "f2c25a", "Foil", 0 },
+	brass = { "c9a15a", "Metal", 0 },
+	chrome = { "eef1f4", "Metal", 0 },
+	walnut = { "5a3822", "Wood", 0 },
+	oak = { "a77b52", "Wood", 0 },
+	marble = { "f2f0eb", "Marble", 0 },
+	blackmarble = { "141416", "Marble", 0 },
+	lacquer = { "07070a", "SmoothPlastic", 0 },
+	whitelacquer = { "f6f5f1", "SmoothPlastic", 0 },
+	fabric = { "5a5e66", "Fabric", 0 },
+	paintmint = { "8fd8c0", "SmoothPlastic", 0 },
+	paintred = { "a00c14", "SmoothPlastic", 0 },
+	paintblue = { "0e1a36", "SmoothPlastic", 0 },
+	rubber = { "141414", "Rubber", 0 },
+	tint = { "0b0e13", "Glass", 0.2 },
+	rock = { "4d4a47", "Slate", 0 },
+	sand = { "d8c49a", "Sand", 0 },
+	coral = { "f26a5a", "SmoothPlastic", 0 },
+	coral2 = { "f2b632", "SmoothPlastic", 0 },
+	fish = { "ff8a1c", "SmoothPlastic", 0 },
+	fish2 = { "2f9bff", "SmoothPlastic", 0 },
+	shark = { "76808a", "SmoothPlastic", 0 },
+	keys = { "f5f3ea", "SmoothPlastic", 0 },
+	keysblack = { "0a0a0a", "SmoothPlastic", 0 },
+	bottle = { "1d5a30", "Glass", 0.3 },
+	bottle2 = { "8a4512", "Glass", 0.3 },
+	bottle3 = { "d8d8cc", "Glass", 0.3 },
+	champagne = { "f2d77a", "Glass", 0.2 },
+	stoneplinth = { "232427", "Slate", 0 },
+	white = { "f4f4f2", "SmoothPlastic", 0 },
+	velvetred = { "6a0a14", "Fabric", 0 },
+	wood = { "6e4a2c", "Wood", 0 },
+	darkmetal = { "1c1d20", "Metal", 0 },
+	led = { "ffe2b8", "Neon", 0 },
+	onyx = { "ffa850", "Neon", 0.25 },
+	globe = { "fff1d8", "Neon", 0 },
+	screen = { "3d7dff", "Neon", 0 },
+	amethyst = { "7a3bd0", "Neon", 0.2 },
+	glass = { "cfe3ee", "Glass", 0.74 },
+	water = { "2f8fc4", "Glass", 0.58 },
+	crystal = { "eef5ff", "Glass", 0.62 },
+	diamond = { "f6faff", "Glass", 0.28 },
+	rug0 = { "8c8c8c", "Fabric", 0 },
+	rug1 = { "7a2b1b", "Fabric", 0 },
+	rug2 = { "3a2f6b", "Fabric", 0 },
+	rug3 = { "c9a15a", "Fabric", 0 },
+	d_wood = { "9a6a45", "Wood", 0 },
+	d_metal = { "c3cad2", "Metal", 0 },
+	d_dark = { "1d2025", "SmoothPlastic", 0 },
+	d_partition = { "6c7480", "Fabric", 0 },
+	d_light = { "f1f1ee", "SmoothPlastic", 0 },
+	d_paper = { "f8fafc", "SmoothPlastic", 0 },
+	d_keys = { "3b4049", "SmoothPlastic", 0 },
+	d_pad = { "1e293b", "SmoothPlastic", 0 },
+	d_plant = { "4a9f52", "Grass", 0 },
+	d_pot = { "b4532a", "Slate", 0 },
+	d_chrome = { "cfd4da", "Metal", 0 },
+	d_seat = { "25292f", "Fabric", 0 },
+} :: { [string]: { any } }
+
+return Config

@@ -1,0 +1,1353 @@
+--!strict
+-- The authoritative game. One Session per player: their save state, their tower, where they are,
+-- and the simulation (a direct port of sim()/payStep()/dropStep()/bonk() from the original).
+-- Clients only ask; every price, timer and payout is decided here.
+
+local Players = game:GetService("Players")
+local TextService = game:GetService("TextService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Economy = require(Shared.Economy)
+local Layout = require(Shared.Layout)
+local Format = require(Shared.Format)
+local Net = require(Shared.Net)
+local Snapshot = require(Shared.Snapshot)
+local Catalog = require(Shared.PenthouseCatalog)
+
+local Services = script.Parent
+local DataService = require(Services.DataService)
+local PlotService = require(Services.PlotService)
+local PenthouseService = require(Services.PenthouseService)
+local LeaderboardService = require(Services.LeaderboardService)
+local MonetizationService = require(Services.MonetizationService)
+
+type State = Economy.State
+type Desk = Economy.Desk
+
+export type Session = {
+	player: Player,
+	S: State,
+	canSave: boolean,
+	plot: number,
+	loc: { kind: string, level: number, host: number },
+	gift: { fi: number, x: number, z: number, t: number }?,
+	giftT: number,
+	giftGap: number,
+	fineCd: number,
+	lastSwing: number,
+	hrPhase: number,
+	bkT: number,
+	syncT: number,
+	syncN: number,
+	silent: boolean,
+	cps: number,
+	ready: boolean,
+}
+
+local GameService = {}
+local sessions: { [Player]: Session } = {}
+
+local NotifyEv = Net.event("Notify")
+local StateEv = Net.event("State")
+local BonkEv = Net.event("Bonk")
+local ActionFn = Net.func("Action")
+local RanksFn = Net.func("Ranks")
+
+local function rnd(a: number, b: number): number
+	return a + math.random() * (b - a)
+end
+
+-- ================= notifications =================
+local function notify(s: Session, kind: string, payload: any?)
+	if s.silent then
+		return
+	end
+	NotifyEv:FireClient(s.player, kind, payload)
+end
+local function toast(s: Session, text: string, bad: boolean?)
+	notify(s, "toast", { text = text, bad = bad == true })
+end
+
+function GameService.get(player: Player): Session?
+	return sessions[player]
+end
+function GameService.byUserId(userId: number): Session?
+	local p = Players:GetPlayerByUserId(userId)
+	return if p then sessions[p] else nil
+end
+
+local function onOwnFloor(s: Session): number?
+	if s.loc.kind == "floor" and s.loc.host == s.player.UserId then
+		return s.loc.level
+	end
+	return nil
+end
+
+local function passes(s: Session)
+	return { double = MonetizationService.has(s.player, "DoubleIncome"), vip = MonetizationService.has(s.player, "VipDecor") }
+end
+
+-- ================= simulation =================
+local function quit(s: Session, fi: number, j: number, unpaid: boolean)
+	local f = s.S.fl[fi]
+	local d = f.d[j]
+	local nm = if d.nm ~= "" then d.nm else Config.Roles[d.w :: string].name
+	if onOwnFloor(s) == fi then
+		notify(s, "float", { fi = fi, j = j, text = "💢 I QUIT!", color = "ff6b7a" })
+		notify(s, "sfx", "error")
+	end
+	toast(s, if unpaid then string.format("🧳 %s quit on Floor %d: never got paid!", nm, fi) else string.format("😡 %s rage quit!", nm), true)
+	d.w = nil
+	d.nm = ""
+	d.up = 0
+	d.sk = false
+	d.cm = 0
+	d.slk = 0
+	d.aw = 0
+	d.bb = 2.5
+	for _, n in ipairs(Layout.neighbours(j)) do
+		f.d[n].sl = 10
+	end
+end
+
+local function anyWorkers(S: State): boolean
+	for _, f in ipairs(S.fl) do
+		for _, d in ipairs(f.d) do
+			if d.w then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function payStep(s: Session, dt: number)
+	local S = s.S
+	local k = dt / Config.DAY
+	if S.hr then
+		S.hr.up += k
+	end
+	local all = {}
+	for fi, f in ipairs(S.fl) do
+		for j, d in ipairs(f.d) do
+			if d.w then
+				d.up += k
+				table.insert(all, { fi, j, d })
+			end
+		end
+	end
+	local hr = S.hr
+	if hr and hr.up >= 1 and (hr.up < Config.STRIKE or not Config.HR_CAN_QUIT) then
+		local c = Economy.hrOwed(S)
+		if S.coins >= c then
+			S.coins -= c
+			hr.up = 0
+			hr.sk = false
+		end
+	end
+	if hr and hr.up < Config.STRIKE then
+		local due = {}
+		for _, a in ipairs(all) do
+			if a[3].up >= 1 then
+				table.insert(due, a)
+			end
+		end
+		table.sort(due, function(x, y)
+			return Economy.wageFor(S, x[3].w, x[1]) < Economy.wageFor(S, y[3].w, y[1])
+		end)
+		for _, a in ipairs(due) do
+			local c = Economy.owed(S, a[1], a[3])
+			if S.coins >= c then
+				S.coins -= c
+				a[3].up = 0
+				a[3].sk = false
+			end
+		end
+	end
+	local ns, nq = 0, 0
+	for _, a in ipairs(all) do
+		local d: Desk = a[3]
+		if d.up >= Config.QUIT then
+			quit(s, a[1], a[2], true)
+			nq += 1
+		elseif d.up >= Config.STRIKE and not d.sk then
+			d.sk = true
+			ns += 1
+		end
+	end
+	if nq > 0 and not anyWorkers(S) then
+		notify(s, "info", {
+			text = string.format(
+				"😡 Everyone quit!\n\nAll your workers walked out because they weren't paid for %d days. Hire new staff and keep up with Payroll, or hire 👮 HR to pay everyone automatically.",
+				Config.QUIT
+			),
+		})
+	end
+	if ns > 0 then
+		toast(s, string.format("🪧 %d worker%s went on strike (%d days unpaid)! Open Payroll.", ns, if ns > 1 then "s" else "", Config.STRIKE), true)
+	end
+	if S.hr then
+		if S.hr.up >= Config.QUIT and Config.HR_CAN_QUIT then
+			S.hr = nil
+			toast(s, "👮 HR quit, they were never paid! Re-hire in Payroll.", true)
+		elseif S.hr.up >= Config.STRIKE and not S.hr.sk then
+			S.hr.sk = true
+			toast(s, "👮 HR is unpaid, auto-pay paused until you pay them!", true)
+		end
+	end
+end
+
+local function spawnGift(s: Session, fi: number)
+	local spot = Layout.FREE[math.random(1, #Layout.FREE)]
+	s.gift = { fi = fi, x = spot.X, z = spot.Z, t = Config.GIFT_LIFETIME }
+	s.giftGap = Config.GIFT_GAP
+	notify(s, "sfx", "gift")
+	toast(s, "🎁 A surprise gift appeared! Grab it in 15s")
+end
+
+local function dropStep(s: Session, dt: number)
+	if s.giftGap > 0 then
+		s.giftGap -= dt
+	end
+	s.giftT += dt
+	if s.giftT >= Config.GIFT_CHECK then
+		s.giftT = 0
+		local fi = onOwnFloor(s)
+		if not s.gift and s.giftGap <= 0 and fi and not s.silent and math.random() < Config.GIFT_CHANCE then
+			spawnGift(s, fi)
+		end
+	end
+	local g = s.gift
+	if g then
+		g.t -= dt
+		if g.t <= 0 then
+			s.gift = nil
+		end
+	end
+end
+
+local function checkBankrupt(s: Session)
+	local S = s.S
+	if S.bk or anyWorkers(S) then
+		return
+	end
+	local m = math.huge
+	for fi, f in ipairs(S.fl) do
+		if f.u and Economy.ownedDesks(S, fi) > 0 then
+			m = math.min(m, Economy.hireCost(S, "analyst", fi))
+		end
+	end
+	if S.coins < m then
+		S.bk = true
+		notify(s, "bankrupt")
+	end
+end
+
+local function sim(s: Session, dt: number)
+	local S = s.S
+	if S.bk then
+		return
+	end
+	local pt = S.tm
+	S.tm += dt / Config.DAY
+	if S.tm >= 1 then
+		S.tm -= 1
+		S.day += 1
+	end
+	if pt < 0.5 and S.tm >= 0.5 then
+		for _, f in ipairs(S.fl) do
+			for _, d in ipairs(f.d) do
+				if d.w then
+					d.lt = rnd(1, 40)
+				end
+			end
+		end
+	end
+	local night = S.tm < 0.24 or S.tm > 0.82
+	s.fineCd = math.max(0, s.fineCd - dt)
+	local cur = onOwnFloor(s)
+	for fi, f in ipairs(S.fl) do
+		if not f.u then
+			continue
+		end
+		local lead, it = Economy.has(S, fi, "leader"), Economy.has(S, fi, "it")
+		f.st = math.max(0, f.st - (if f.st > 50 then 0.8 else 1) * (if lead then 1.5 else 1) * dt)
+		f.nc -= dt
+		if f.nc <= 0 then
+			f.nc = rnd(70, 140)
+			local cand = {}
+			for j, d in ipairs(f.d) do
+				if d.w and not d.br and d.w ~= "it" then
+					table.insert(cand, j)
+				end
+			end
+			if #cand > 0 and math.random() < (if it then 0.25 else 0.5) then
+				local d = f.d[cand[math.random(1, #cand)]]
+				d.br = true
+				d.fx = 0
+				d.ft = 0
+				if cur == fi then
+					toast(s, "💥 A PC crashed! Hit it 3x with your bat to reboot (or hire IT).")
+					notify(s, "sfx", "error")
+				end
+			end
+		end
+		for _, d in ipairs(f.d) do
+			d.cm = math.max(0, d.cm - dt)
+			d.slk = math.max(0, d.slk - dt)
+			d.bt = math.max(0, d.bt - dt)
+			d.aw = math.max(0, d.aw - dt)
+			if d.aw <= 0 then
+				d.ab = false
+			end
+			d.sl = math.max(0, d.sl - dt)
+			d.stun = math.max(0, d.stun - dt)
+			d.bb = math.max(0, d.bb - dt)
+			if d.lt > 0 then
+				d.lt -= dt
+				if d.lt <= 0 then
+					d.lt = 0
+					if d.w and not d.br and d.up < Config.STRIKE and d.aw <= 0 then
+						d.aw = rnd(18, 26)
+						d.ab = true
+						d.slk = 0
+					end
+				end
+			end
+			if d.w and not d.br and d.aw <= 0 and d.slk <= 0 and d.up < Config.STRIKE then
+				if math.random() < dt / (if night then 38 else 60) then
+					d.slk = rnd(10, 20)
+					d.slt = night or math.random() < 0.2
+				elseif math.random() < dt / 150 then
+					d.aw = rnd(12, 18)
+					d.ab = false
+				end
+			end
+			if d.br and it then
+				if d.ft <= 0 then
+					d.ft = rnd(3, 5)
+				end
+				d.ft -= dt
+				if d.ft <= 0 then
+					d.br = false
+					d.fx = 0
+					d.ft = 0
+				end
+			end
+		end
+	end
+	local p = passes(s)
+	s.cps = Economy.totalCps(S, p.double, p.vip)
+	S.pt += dt
+	S.coins += s.cps * dt
+	if S.coins > S.best then
+		S.best = S.coins
+	end
+	S.ot = math.max(0, S.ot - dt)
+	payStep(s, dt)
+	dropStep(s, dt)
+	s.bkT += dt
+	if s.bkT > 1 then
+		s.bkT = 0
+		checkBankrupt(s)
+	end
+end
+
+-- ================= sync =================
+local function sync(s: Session, full: boolean)
+	local cur = if s.loc.kind == "floor" and s.loc.host == s.player.UserId then s.loc.level else nil
+	local snap = Snapshot.encode(s.S, cur, {
+		cps = s.cps,
+		phB = Economy.phBonus(s.S, passes(s).vip),
+		loc = s.loc,
+		gift = s.gift,
+		hrPhase = s.hrPhase,
+		passes = passes(s),
+		full = full,
+	})
+	StateEv:FireClient(s.player, snap)
+end
+
+local function updateLeaderstats(s: Session)
+	local ls = s.player:FindFirstChild("leaderstats")
+	if not ls then
+		return
+	end
+	local c = ls:FindFirstChild("Coins") :: StringValue?
+	local f = ls:FindFirstChild("Floor") :: IntValue?
+	if c then
+		c.Value = Format.num(s.S.coins)
+	end
+	if f then
+		local top = 0
+		for i, fl in ipairs(s.S.fl) do
+			if fl.u then
+				top = i
+			end
+		end
+		f.Value = top
+	end
+end
+
+-- ================= movement =================
+local function hrp(player: Player): BasePart?
+	local ch = player.Character
+	return if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+end
+
+local function teleport(s: Session, cf: CFrame, loc: { kind: string, level: number, host: number })
+	notify(s, "fade")
+	task.delay(0.35, function()
+		local ch = s.player.Character
+		if ch then
+			ch:PivotTo(cf + Vector3.new(0, 3, 0))
+		end
+		s.loc = loc
+		sync(s, true)
+	end)
+end
+
+function GameService.goLevel(s: Session, level: number)
+	local plotCF = PlotService.plotCFrame(s.plot)
+	local uid = s.player.UserId
+	if level == #Config.Floors + 1 then
+		local cf = PenthouseService.arrivalCFrame(plotCF)
+		teleport(s, cf, { kind = "ph", level = level, host = uid })
+		return
+	end
+	local lcf = Layout.levelCFrame(plotCF, level)
+	local pos = Layout.toWorld(lcf, Layout.ARRIVE.X, 0, Layout.ARRIVE.Z)
+	teleport(s, CFrame.lookAt(pos, pos + lcf.RightVector), { kind = if level == 0 then "lobby" else "floor", level = level, host = uid })
+end
+
+function GameService.goHome(s: Session)
+	GameService.goLevel(s, 0)
+end
+
+-- ================= bonking =================
+local function busted(s: Session, fi: number, slack: boolean)
+	if s.fineCd > 0 or (slack and not Config.FINE_SLACKERS) then
+		return
+	end
+	local root = hrp(s.player)
+	if not root then
+		return
+	end
+	local lcf = Layout.levelCFrame(PlotService.plotCFrame(s.plot), fi)
+	local lp = lcf:PointToObjectSpace(root.Position) / Layout.M
+	local P = Vector3.new(lp.X, 0, lp.Z)
+	local t = workspace:GetServerTimeNow()
+	local by = 0
+	for i = 1, Config.CamCount[fi] do
+		if (Layout.camSpot(i, t) - P).Magnitude < Config.CAM_RADIUS then
+			by = 1
+			break
+		end
+	end
+	if by == 0 and s.S.hr then
+		local pos, dir = Layout.hrAt(t + s.hrPhase)
+		local off = P - pos
+		local dd = off.Magnitude
+		if dd < Layout.HR_SIGHT and off:Dot(dir) / math.max(dd, 0.01) > 0.5 then
+			by = 2
+		end
+	end
+	if by == 0 then
+		return
+	end
+	local fine = Economy.fine(s.S, fi, s.cps)
+	if fine <= 0 then
+		return
+	end
+	s.S.coins -= fine
+	s.fineCd = Config.FINE_COOLDOWN
+	notify(s, "sfx", "alarm")
+	if by == 2 then
+		notify(s, "scold")
+	end
+	toast(s, (if by == 1 then "📹 Caught on camera! Small fine: -" else "👮 HR saw that! Small fine: -") .. Format.num(fine) .. " 🪙 (bonking slackers is allowed)", true)
+end
+
+local function bonk(s: Session, fi: number, j: number)
+	local S = s.S
+	local f = S.fl[fi]
+	local d = f.d[j]
+	local slack = d.slk > 0
+	local g = Economy.bonkGain(S, fi, slack, Economy.floorCps(S, fi))
+	if slack then
+		d.slk = 0
+	else
+		f.st = math.min(100, f.st + (if Economy.has(S, fi, "leader") then 1.2 else 2))
+	end
+	S.coins += g
+	d.stun = 0.8
+	notify(s, "bonk", { j = j, gain = g, slack = slack })
+	busted(s, fi, slack)
+	if not slack then
+		local work = {}
+		for i, x in ipairs(f.d) do
+			if x.w then
+				table.insert(work, i)
+			end
+		end
+		if f.st >= 100 then
+			if math.random() < 0.05 and #work > 0 then
+				quit(s, fi, work[math.random(1, #work)], false)
+			end
+		elseif f.st >= 86 and math.random() < 0.1 then
+			local ok = {}
+			for _, i in ipairs(work) do
+				if not f.d[i].br and f.d[i].cm <= 0 then
+					table.insert(ok, i)
+				end
+			end
+			if #ok > 0 then
+				f.d[ok[math.random(1, #ok)]].cm = 6
+			end
+		end
+	end
+end
+
+local function nearDesk(s: Session, fi: number, j: number, range: number): boolean
+	local root = hrp(s.player)
+	if not root then
+		return false
+	end
+	local lcf = Layout.levelCFrame(PlotService.plotCFrame(s.plot), fi)
+	local sp = Layout.seatPos(j)
+	local wpos = Layout.toWorld(lcf, sp.X, 2.5, sp.Z)
+	return (root.Position - wpos).Magnitude <= range
+end
+
+BonkEv.OnServerEvent:Connect(function(player: Player, j: any)
+	local s = sessions[player]
+	if not s or not s.ready or type(j) ~= "number" then
+		return
+	end
+	j = math.floor(j)
+	local fi = onOwnFloor(s)
+	if not fi or j < 1 or j > Config.DESKS then
+		return
+	end
+	local now = os.clock()
+	if now - s.lastSwing < Config.SWING_TIME * 0.8 then
+		return
+	end
+	s.lastSwing = now
+	if not nearDesk(s, fi, j, Config.BONK_RANGE) then
+		return
+	end
+	local d = s.S.fl[fi].d[j]
+	if not d.o then
+		return
+	end
+	if d.br then
+		d.fx += 1
+		notify(s, "fix", { j = j, n = d.fx })
+		if d.fx >= Config.FIX_HITS then
+			d.br = false
+			d.fx = 0
+			d.ft = 0
+			toast(s, "PC rebooted ✅")
+		end
+		return
+	end
+	if not d.w then
+		return
+	end
+	if d.aw > 0 then
+		toast(s, if d.ab then "🍔 On lunch break, not at their desk" else "☕ On a break, not at their desk")
+		return
+	end
+	if d.up >= Config.STRIKE then
+		toast(s, "🪧 On strike! Bonking does nothing. Open Payroll to pay them.", true)
+		notify(s, "float", { fi = fi, j = j, text = "🪧 Pay us!", color = "ff8a95" })
+		return
+	end
+	bonk(s, fi, j)
+end)
+
+-- ================= actions =================
+
+
+local function spend(s: Session, c: number): boolean
+	if s.S.coins < c then
+		return false
+	end
+	s.S.coins -= c
+	return true
+end
+
+local function desk(s: Session, fi: any, j: any): (Desk?, number, number)
+	if type(fi) ~= "number" or type(j) ~= "number" then
+		return nil, 0, 0
+	end
+	fi, j = math.floor(fi), math.floor(j)
+	if fi < 1 or fi > #Config.Floors or j < 1 or j > Config.DESKS then
+		return nil, 0, 0
+	end
+	return s.S.fl[fi].d[j], fi, j
+end
+
+local function resetWorker(d: Desk, role: string?)
+	d.w = role
+	d.nm = ""
+	d.up = 0
+	d.sk = false
+	d.aw = 0
+	d.ab = false
+	d.slk = 0
+	d.bt = 0
+	d.rd = 0
+	d.cm = 0
+	d.lt = 0
+	d.hk = math.random(1, 1e6)
+end
+
+local A: { [string]: (Session, ...any) -> (boolean, string?) } = {}
+
+-- desk-side actions need you standing on that floor
+local function here(s: Session, fi: number): boolean
+	return onOwnFloor(s) == fi
+end
+
+A.BuildDesk = function(s, fi, j)
+	local d, f, k = desk(s, fi, j)
+	if not d or d.o or not here(s, f) then
+		return false
+	end
+	local c = Economy.deskCost(s.S, f)
+	if not spend(s, c) then
+		return false, "Need " .. Format.num(c) .. " 🪙 to build this desk"
+	end
+	d.o = true
+	d.pp = c
+	notify(s, "sfx", "build")
+	return true, "Desk built 🪑"
+end
+
+A.Hire = function(s, fi, j, role)
+	local d, f = desk(s, fi, j)
+	if not d or not d.o or d.w or type(role) ~= "string" or not Config.Roles[role] then
+		return false
+	end
+	if Economy.count(s.S, f, role) >= Config.Roles[role].limit then
+		return false, "Limit reached for this floor"
+	end
+	local c = Economy.hireCost(s.S, role, f)
+	if not spend(s, c) then
+		return false, "Not enough coins"
+	end
+	resetWorker(d, role)
+	s.S.bk = false
+	notify(s, "sfx", "cash")
+	return true, "🎉 " .. Config.Roles[role].name .. " hired!"
+end
+
+A.Fire = function(s, fi, j, clean)
+	local d, f = desk(s, fi, j)
+	if not d or not d.w then
+		return false
+	end
+	if clean then
+		local t = Economy.layoffCost(s.S, f, d) + Economy.owed(s.S, f, d)
+		if not spend(s, t) then
+			return false, "Not enough coins for severance"
+		end
+	else
+		local fl = s.S.fl[f]
+		fl.st = math.max(fl.st, 80)
+		toast(s, "Rumours of layoffs! Stress jumps to 80%", true)
+	end
+	resetWorker(d, nil)
+	return true, "Worker let go"
+end
+
+A.SellDesk = function(s, fi, j)
+	local d, f = desk(s, fi, j)
+	if not d or not d.o or d.w or Economy.ownedDesks(s.S, f) < 2 then
+		return false
+	end
+	local r = Economy.deskRefund(s.S, f, d)
+	s.S.coins += r
+	d.o = false
+	d.pp = -1
+	d.br = false
+	d.fx = 0
+	d.ft = 0
+	notify(s, "sfx", "cash")
+	return true, "🪑 Desk sold: +" .. Format.num(r) .. " 🪙"
+end
+
+A.Treat = function(s, fi, j, i)
+	local d, f = desk(s, fi, j)
+	if not d or not d.w or type(i) ~= "number" or not Config.Treats[i] or d.rd == s.S.day then
+		return false
+	end
+	local c = Economy.treatCost(s.S, f, d, i)
+	if not spend(s, c) then
+		return false, "Not enough coins"
+	end
+	d.rd = s.S.day
+	d.bt = Config.Treats[i].t
+	d.bm = Config.Treats[i].m
+	return true, Config.Treats[i].emoji .. " " .. Config.Treats[i].name .. ": productivity up!"
+end
+
+A.Name = function(s, fi, j, text)
+	local d = desk(s, fi, j)
+	if not d or not d.w or type(text) ~= "string" then
+		return false
+	end
+	text = string.sub(string.gsub(text, "^%s+", ""), 1, 14)
+	if text == "" then
+		return false
+	end
+	local c = Economy.nameCost(s.S)
+	if s.S.coins < c then
+		return false, "Not enough coins"
+	end
+	-- Roblox requires filtering any player-typed text that is shown in game
+	local ok, filtered = pcall(function()
+		local res = TextService:FilterStringAsync(text, s.player.UserId)
+		return res:GetNonChatStringForBroadcastAsync()
+	end)
+	if not ok then
+		return false, "Name check failed, try again"
+	end
+	s.S.coins -= c
+	s.S.nn += 1
+	d.nm = filtered
+	return true, "Name saved"
+end
+
+A.FixIT = function(s, fi, j)
+	local d, f = desk(s, fi, j)
+	if not d or not d.br then
+		return false
+	end
+	local c = Economy.itCallout(f)
+	if not spend(s, c) then
+		return false, "IT callout costs " .. Format.num(c) .. " 🪙"
+	end
+	d.br = false
+	d.fx = 0
+	d.ft = 0
+	return true, "🛠️ IT fixed it remotely (-" .. Format.num(c) .. ")"
+end
+
+local function payDesk(s: Session, fi: number, d: Desk): number
+	if not d.w or d.up <= 0 then
+		return 0
+	end
+	local c = Economy.owed(s.S, fi, d)
+	if s.S.coins < c then
+		return 0
+	end
+	s.S.coins -= c
+	d.up = 0
+	d.sk = false
+	return c
+end
+
+A.PayOne = function(s, fi, j)
+	local d, f = desk(s, fi, j)
+	if not d then
+		return false
+	end
+	local c = payDesk(s, f, d)
+	if c > 0 then
+		notify(s, "sfx", "cash")
+		return true, "Paid " .. Format.num(c) .. " 🪙 ✅"
+	end
+	return false, "Not enough coins"
+end
+
+A.PayAll = function(s, only)
+	local S = s.S
+	local n, sum = 0, 0
+	if only == nil and S.hr and S.hr.up > 0 then
+		local c = Economy.hrOwed(S)
+		if S.coins >= c then
+			S.coins -= c
+			S.hr.up = 0
+			S.hr.sk = false
+			n += 1
+			sum += c
+		end
+	end
+	local l = {}
+	for fi, f in ipairs(S.fl) do
+		if only ~= nil and only ~= fi then
+			continue
+		end
+		for _, d in ipairs(f.d) do
+			if d.w and d.up > 0 then
+				table.insert(l, { fi, d })
+			end
+		end
+	end
+	table.sort(l, function(a, b)
+		return a[2].up > b[2].up
+	end)
+	for _, e in ipairs(l) do
+		local c = payDesk(s, e[1], e[2])
+		if c > 0 then
+			n += 1
+			sum += c
+		end
+	end
+	if n > 0 then
+		notify(s, "sfx", "cash")
+		return true, string.format("Paid %d for %s 🪙 ✅", n, Format.num(sum))
+	end
+	return false, "Nothing paid (no one owed, or not enough coins)"
+end
+
+A.PayHR = function(s)
+	local S = s.S
+	if not S.hr or S.hr.up <= 0 then
+		return false
+	end
+	local c = Economy.hrOwed(S)
+	if not spend(s, c) then
+		return false, "Not enough coins"
+	end
+	S.hr.up = 0
+	S.hr.sk = false
+	return true, "Paid HR " .. Format.num(c) .. " 🪙 ✅"
+end
+
+A.HireHR = function(s)
+	if s.S.hr then
+		return false
+	end
+	if not spend(s, Config.HR_COST) then
+		return false, "Not enough coins"
+	end
+	s.S.hr = { up = 0, sk = false }
+	return true, "👮 HR hired! Workers now get paid automatically."
+end
+
+A.FireHR = function(s)
+	if not s.S.hr then
+		return false
+	end
+	s.S.coins -= math.min(s.S.coins, Economy.hrOwed(s.S))
+	s.S.hr = nil
+	return true, "👮 HR has left the building."
+end
+
+A.BuySalary = function(s, i)
+	if type(i) ~= "number" or i ~= s.S.sal + 1 or not Config.Salaries[i] then
+		return false
+	end
+	if not spend(s, Config.Salaries[i].cost) then
+		return false, "Not enough coins"
+	end
+	s.S.sal = i
+	notify(s, "sfx", "cash")
+	return true, "💵 Salary tier: " .. Config.Salaries[i].name
+end
+
+A.BuyBat = function(s, i)
+	if type(i) ~= "number" or i ~= s.S.bat + 1 or not Config.Bats[i] then
+		return false
+	end
+	if not spend(s, Config.Bats[i].cost) then
+		return false, "Not enough coins"
+	end
+	s.S.bat = i
+	s.S.eq = i
+	notify(s, "bat", i)
+	return true, "🏏 Bought and equipped: " .. Config.Bats[i].name
+end
+
+A.EquipBat = function(s, i)
+	if type(i) ~= "number" or i < 1 or i > s.S.bat then
+		return false
+	end
+	s.S.eq = i
+	notify(s, "bat", i)
+	return true, "🏏 Equipped: " .. Config.Bats[i].name
+end
+
+A.UnlockFloor = function(s, i)
+	if type(i) ~= "number" or not Config.Floors[i] or s.S.fl[i].u then
+		return false
+	end
+	if i > 1 and not s.S.fl[i - 1].u then
+		return false, "Unlock the floor below first"
+	end
+	if not spend(s, Config.Floors[i].cost) then
+		return false, "Not enough coins"
+	end
+	local f = s.S.fl[i]
+	f.u = true
+	f.d[1].o = true
+	f.d[1].pp = 0
+	if i == #Config.Floors and not s.S.f10 then
+		s.S.f10 = math.floor(s.S.pt)
+		LeaderboardService.submit(s.player.UserId, s.S.best, s.S.f10, true)
+	end
+	PlotService.setFloorLit(s.plot, i, true)
+	notify(s, "levelup", i)
+	GameService.goLevel(s, i)
+	return true, "Floor unlocked! 🎉"
+end
+
+A.Elevator = function(s, level)
+	if type(level) ~= "number" then
+		return false
+	end
+	level = math.floor(level)
+	if level == #Config.Floors + 1 then
+		if not s.S.ph.u then
+			return false, "Unlock the penthouse first"
+		end
+	elseif level ~= 0 then
+		if not Config.Floors[level] or not s.S.fl[level].u then
+			return false, "Floor locked"
+		end
+	end
+	GameService.goLevel(s, level)
+	return true
+end
+
+A.UnlockPH = function(s)
+	if s.S.ph.u or not s.S.fl[#Config.Floors].u then
+		return false
+	end
+	if not spend(s, Config.PH_COST) then
+		return false, "Not enough coins"
+	end
+	s.S.ph.u = true
+	PenthouseService.ensure(s.player, s.plot, s.S)
+	GameService.goLevel(s, #Config.Floors + 1)
+	notify(s, "sfx", "ding")
+	return true, "👑 Penthouse unlocked! 🎉"
+end
+
+A.BuyDecor = function(s, key, tier)
+	local spot, idx = Catalog.byKey(tostring(key))
+	if not spot or not idx or type(tier) ~= "number" or not spot.items[tier] or not s.S.ph.u then
+		return false
+	end
+	if spot.vip and not passes(s).vip then
+		return false, "needpass:VipDecor"
+	end
+	local owned = s.S.ph.o[spot.key] or 0
+	local bitv = bit32.lshift(1, tier - 1)
+	if bit32.btest(owned, bitv) then
+		return false
+	end
+	local c = spot.items[tier].cost
+	if not spend(s, c) then
+		return false, "Not enough coins"
+	end
+	s.S.ph.o[spot.key] = bit32.bor(owned, bitv)
+	s.S.ph.e[spot.key] = tier
+	PenthouseService.refreshSpot(s.player, s.plot, s.S, idx)
+	notify(s, "sfx", "ding")
+	local bonus = spot.items[tier].bonus or Config.PH_BONUS[tier]
+	return true, string.format("✨ %s placed! +%d%% income", spot.items[tier].name, math.floor(bonus * 100 + 0.5))
+end
+
+A.SetDecor = function(s, key, tier)
+	local spot, idx = Catalog.byKey(tostring(key))
+	if not spot or not idx or type(tier) ~= "number" then
+		return false
+	end
+	if tier > 0 and not bit32.btest(s.S.ph.o[spot.key] or 0, bit32.lshift(1, tier - 1)) then
+		return false
+	end
+	s.S.ph.e[spot.key] = tier
+	PenthouseService.refreshSpot(s.player, s.plot, s.S, idx)
+	return true
+end
+
+A.Visit = function(s, hostId)
+	if type(hostId) ~= "number" then
+		return false
+	end
+	local host = GameService.byUserId(hostId)
+	if not host or not host.S.ph.u then
+		return false, "That penthouse isn't open"
+	end
+	if host ~= s then
+		local mode = host.S.set.visitors
+		local allowed = mode == "everyone"
+		if mode == "friends" then
+			local ok, res = pcall(function()
+				return s.player:IsFriendsWith(hostId)
+			end)
+			allowed = ok and res == true
+		end
+		if not allowed then
+			return false, "Only " .. (if mode == "friends" then "friends" else "the owner") .. " can visit this penthouse"
+		end
+		toast(host, "👋 " .. s.player.DisplayName .. " is visiting your penthouse!")
+	end
+	local cf = PenthouseService.arrivalCFrame(PlotService.plotCFrame(host.plot))
+	teleport(s, cf, { kind = "ph", level = #Config.Floors + 1, host = hostId })
+	return true
+end
+
+A.GoHome = function(s)
+	GameService.goHome(s)
+	return true
+end
+
+A.Gift = function(s)
+	local g = s.gift
+	local fi = onOwnFloor(s)
+	if not g or g.fi ~= fi then
+		return false
+	end
+	local root = hrp(s.player)
+	if not root then
+		return false
+	end
+	local lcf = Layout.levelCFrame(PlotService.plotCFrame(s.plot), g.fi)
+	if (root.Position - Layout.toWorld(lcf, g.x, 2, g.z)).Magnitude > 16 then
+		return false
+	end
+	s.gift = nil
+	local S = s.S
+	local f = S.fl[g.fi]
+	notify(s, "sfx", "gift")
+	local r = math.random() * 100
+	local function cash(): (boolean, string)
+		local v = math.max(100, s.cps * 120)
+		S.coins += v
+		return true, "💰 Cash bundle! +" .. Format.num(v) .. " 🪙 (2 min of income)"
+	end
+	if r < 40 then
+		f.st = 0
+		for _, x in ipairs(f.d) do
+			x.br = false
+			x.fx = 0
+			x.cm = 0
+			x.slk = 0
+		end
+		return true, "😌 Calm! Stress 0%, PCs fixed, slackers back to work"
+	elseif r < 70 then
+		return cash()
+	elseif r < 90 then
+		S.ot = 60
+		return true, "⚡ Overtime surge! x2 output for 60s"
+	end
+	for _, x in ipairs(f.d) do
+		if not x.o then
+			x.o = true
+			x.pp = 0
+			resetWorker(x, "analyst")
+			return true, "🪑 Free desk + analyst!"
+		end
+	end
+	for _, x in ipairs(f.d) do
+		if x.o and not x.w and not x.br then
+			resetWorker(x, "analyst")
+			return true, "🪑 Free analyst!"
+		end
+	end
+	return cash()
+end
+
+A.Restart = function(s, confirm)
+	if not s.S.bk and confirm ~= "confirm" then
+		return false
+	end
+	local old = s.S
+	local S = Economy.fresh()
+	S.bat = old.bat
+	S.eq = old.eq
+	S.best = old.best
+	S.f10 = old.f10
+	S.set = old.set
+	S.ph = old.ph -- penthouse decor is kept: it is the long-term flex
+	s.S = S
+	for i = 1, #Config.Floors do
+		PlotService.setFloorLit(s.plot, i, S.fl[i].u)
+	end
+	GameService.goLevel(s, 1)
+	return true, "🔄 New company founded!"
+end
+
+A.Setting = function(s, key, value)
+	local set = s.S.set
+	if key == "visitors" and (value == "friends" or value == "everyone" or value == "nobody") then
+		set.visitors = value
+	elseif key == "fp" and type(value) == "boolean" then
+		set.fp = value
+	elseif key == "mute" and type(value) == "boolean" then
+		set.mute = value
+	else
+		return false
+	end
+	return true
+end
+
+ActionFn.OnServerInvoke = function(player: Player, name: any, ...: any)
+	local s = sessions[player]
+	if not s or not s.ready or type(name) ~= "string" then
+		return false, nil
+	end
+	local fn = A[name]
+	if not fn then
+		return false, nil
+	end
+	local ok, res, msg = pcall(fn, s, ...)
+	if not ok then
+		warn("[Action]", name, res)
+		return false, nil
+	end
+	sync(s, true)
+	updateLeaderstats(s)
+	return res, msg
+end
+
+RanksFn.OnServerInvoke = function()
+	return LeaderboardService.get()
+end
+
+-- ================= lifecycle =================
+local function onCharacter(s: Session, ch: Model)
+	task.defer(function()
+		ch:WaitForChild("HumanoidRootPart", 10)
+		local plotCF = PlotService.plotCFrame(s.plot)
+		local lcf = Layout.levelCFrame(plotCF, 0)
+		local pos = Layout.toWorld(lcf, 0, 3, 6)
+		ch:PivotTo(CFrame.lookAt(pos, pos + lcf.LookVector))
+		s.loc = { kind = "lobby", level = 0, host = s.player.UserId }
+		sync(s, true)
+	end)
+end
+
+local function catchUp(s: Session)
+	local away = math.min(os.time() - (s.S.last or os.time()), Config.OFFLINE_CAP)
+	if away < 5 then
+		return
+	end
+	local c0 = s.S.coins
+	s.silent = true
+	local left = away
+	while left > 0 do
+		local step = math.min(5, left)
+		sim(s, step)
+		left -= step
+	end
+	s.silent = false
+	local gained = s.S.coins - c0
+	if gained > 1 then
+		toast(s, "While you were away: +" .. Format.num(gained) .. " 🪙")
+	end
+end
+
+local function onJoin(player: Player)
+	local plot = PlotService.claim(player)
+	if not plot then
+		player:Kick("This server is full of towers. Please join another server!")
+		return
+	end
+	MonetizationService.load(player)
+	local S, canSave = DataService.load(player.UserId)
+	if not player.Parent then
+		PlotService.release(plot)
+		return
+	end
+	local s: Session = {
+		player = player,
+		S = S,
+		canSave = canSave,
+		plot = plot,
+		loc = { kind = "lobby", level = 0, host = player.UserId },
+		gift = nil,
+		giftT = 0,
+		giftGap = 30,
+		fineCd = 0,
+		lastSwing = 0,
+		hrPhase = (player.UserId % 97) * 1.37,
+		bkT = 0,
+		syncT = 0,
+		syncN = 0,
+		silent = false,
+		cps = 0,
+		ready = false,
+	}
+	sessions[player] = s
+
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local coins = Instance.new("StringValue")
+	coins.Name = "Coins"
+	coins.Parent = ls
+	local fl = Instance.new("IntValue")
+	fl.Name = "Floor"
+	fl.Parent = ls
+	ls.Parent = player
+
+	catchUp(s)
+	for i = 1, #Config.Floors do
+		PlotService.setFloorLit(plot, i, S.fl[i].u)
+	end
+	if S.ph.u then
+		PenthouseService.ensure(player, plot, S)
+	end
+	if not canSave then
+		toast(s, "⚠️ Couldn't load your save. Progress this session won't be saved, please rejoin later.", true)
+	end
+	s.ready = true
+	player.CharacterAdded:Connect(function(ch)
+		onCharacter(s, ch)
+	end)
+	if player.Character then
+		onCharacter(s, player.Character)
+	end
+	updateLeaderstats(s)
+	sync(s, true)
+end
+
+local function saveSession(s: Session, release: boolean)
+	if not s.canSave then
+		return
+	end
+	DataService.save(s.player.UserId, s.S, release)
+	LeaderboardService.submit(s.player.UserId, s.S.best, s.S.f10, release)
+end
+
+local function onLeave(player: Player)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	sessions[player] = nil
+	s.ready = false
+	-- send visitors in this penthouse home
+	for _, other in pairs(sessions) do
+		if other.loc.kind == "ph" and other.loc.host == player.UserId then
+			GameService.goHome(other)
+		end
+	end
+	PenthouseService.remove(s.plot)
+	PlotService.release(s.plot)
+	saveSession(s, true)
+end
+
+function GameService.start()
+	-- prompts in towers and penthouses call back into here
+	PlotService.onElevator(function(player: Player, ownerId: number?)
+		local s = sessions[player]
+		if not s then
+			return
+		end
+		if ownerId == player.UserId then
+			notify(s, "panel", { name = "floors" })
+		else
+			notify(s, "panel", { name = "visit", host = ownerId })
+		end
+	end)
+	PenthouseService.onElevator(function(player: Player, ownerId: number)
+		local s = sessions[player]
+		if not s then
+			return
+		end
+		if ownerId == player.UserId then
+			notify(s, "panel", { name = "floors" })
+		else
+			GameService.goHome(s)
+		end
+	end)
+	PenthouseService.setNotify(function(player: Player, kind: string, payload: any)
+		local s = sessions[player]
+		if s then
+			notify(s, kind, payload)
+		end
+	end)
+
+	MonetizationService.Changed:Connect(function(player: Player, name: string)
+		local s = sessions[player]
+		if s then
+			toast(s, "💎 Thanks! " .. name .. " is active.")
+			sync(s, true)
+		end
+	end)
+
+	Players.PlayerAdded:Connect(onJoin)
+	Players.PlayerRemoving:Connect(onLeave)
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(onJoin, p)
+	end
+
+	-- simulation + sync loop
+	task.spawn(function()
+		local fullEvery = math.max(1, math.floor(2 / Config.SIM_STEP))
+		while true do
+			local dt = task.wait(Config.SIM_STEP)
+			for _, s in pairs(sessions) do
+				if s.ready then
+					local ok, err = pcall(sim, s, math.min(dt, 1))
+					if not ok then
+						warn("[sim]", err)
+					end
+					s.syncN += 1
+					sync(s, s.syncN % fullEvery == 0)
+				end
+			end
+		end
+	end)
+
+	-- autosave + leaderstats + leaderboard
+	task.spawn(function()
+		while true do
+			task.wait(60)
+			for _, s in pairs(sessions) do
+				if s.ready then
+					updateLeaderstats(s)
+					task.spawn(saveSession, s, false)
+				end
+			end
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			for _, s in pairs(sessions) do
+				if s.ready then
+					updateLeaderstats(s)
+					local floors, staff = 0, 0
+					for _, f in ipairs(s.S.fl) do
+						if f.u then
+							floors += 1
+						end
+						for _, d in ipairs(f.d) do
+							if d.w then
+								staff += 1
+							end
+						end
+					end
+					PlotService.setStats(s.plot, string.format("%s'S EMPIRE\n%d/%d floors  ·  %d staff\n+%s 🪙/s%s",
+						string.upper(s.player.DisplayName), floors, #Config.Floors, staff, Format.num(s.cps), if s.S.ph.u then "\n👑 Penthouse open" else ""))
+				end
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		local n = 0
+		for _, s in pairs(sessions) do
+			n += 1
+			task.spawn(function()
+				saveSession(s, true)
+				n -= 1
+			end)
+		end
+		local t0 = os.clock()
+		while n > 0 and os.clock() - t0 < 25 do
+			task.wait(0.2)
+		end
+	end)
+end
+
+return GameService
