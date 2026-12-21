@@ -296,13 +296,18 @@ renderers.payroll = function()
 end
 
 -- ===== upgrades (salary + bats) =====
-renderers.upgrades = function()
+local function upgrades(onlyBats: boolean)
 	local S = Store.S
-	open("upgrades", "💵 Upgrades")
-	local rows: { Kit.Row } = {
-		{ key = "hsal", title = "Salary tier", sub = "Higher pay = more output from every worker (and higher wages).", header = true, order = 1 },
-	}
-	for i, t in ipairs(Config.Salaries) do
+	if onlyBats then
+		open("bats", "🏏 Bonk tools")
+	else
+		open("upgrades", "💵 Upgrades")
+	end
+	local rows: { Kit.Row } = {}
+	if not onlyBats then
+		table.insert(rows, { key = "hsal", title = "Salary tier", sub = "Higher pay = more output from every worker (and higher wages).", header = true, order = 1 })
+	end
+	for i, t in ipairs(if onlyBats then {} else Config.Salaries) do
 		local b
 		if i <= S.sal then
 			b = btn(if i == S.sal then "Current" else "Owned", false, function() end)
@@ -322,7 +327,7 @@ renderers.upgrades = function()
 			buttons = { b },
 		})
 	end
-	table.insert(rows, { key = "hbat", title = "Bonk tools", sub = "Slapstick only: bonks give coins (x3 on slackers). Watch out for cameras and HR!", header = true, order = 20 })
+	table.insert(rows, { key = "hbat", title = "Bonk tools", sub = "Bonks give coins (x3 on slackers). Bonking hard workers near cameras or HR costs a small fine.", header = true, order = 20 })
 	for i, b in ipairs(Config.Bats) do
 		local spec
 		if i <= S.bat then
@@ -347,6 +352,12 @@ renderers.upgrades = function()
 	end
 	Kit.rows(rows)
 	Kit.footer({})
+end
+renderers.upgrades = function()
+	upgrades(false)
+end
+renderers.bats = function()
+	upgrades(true)
 end
 
 -- ===== floors / elevator =====

@@ -69,7 +69,7 @@ local function onDesk(j: number)
 	if j == -1 then
 		return Panels.open("floors")
 	elseif j == -2 then
-		return Panels.open("upgrades")
+		return Panels.open("bats")
 	elseif j == -3 then
 		return Panels.open("payroll")
 	elseif j == -4 then
