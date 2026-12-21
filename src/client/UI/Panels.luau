@@ -96,7 +96,7 @@ renderers.hire = function(a)
 			title = role.name,
 			sub = sub,
 			order = i,
-			buttons = { btn(if full then "Full" else fmt(cost) .. " 🪙", not full and S.coins >= cost, function()
+			buttons = { btn(if full then "Full" elseif cost == 0 then "FREE" else fmt(cost) .. " 🪙", not full and S.coins >= cost, function()
 				buy(cost, "Hire", fi, j, key)
 				Panels.close()
 			end) },

@@ -199,7 +199,21 @@ do
 	end
 end
 
+function Economy.anyWorkers(S: State): boolean
+	for _, f in ipairs(S.fl) do
+		for _, d in ipairs(f.d) do
+			if d.w then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function Economy.hireCost(S: State, role: string, fi: number): number
+	if Config.FIRST_WORKER_FREE and role == "analyst" and fi == 1 and not Economy.anyWorkers(S) then
+		return 0
+	end
 	local n = Economy.count(S, fi, role)
 	if role == "analyst" then
 		return math.ceil(AN[fi].s * AN[fi].g ^ n)
@@ -327,7 +341,7 @@ function Economy.dailyBill(S: State): number
 end
 
 function Economy.hrWage(S: State): number
-	return math.max(60, math.ceil(0.08 * Economy.dailyBill(S)))
+	return math.ceil(Config.HR_WAGE_SHARE * Economy.dailyBill(S))
 end
 
 function Economy.hrOwed(S: State): number

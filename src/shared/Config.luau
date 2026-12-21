@@ -143,6 +143,10 @@ Config.FINE_SLACKERS = false -- false = bonking a slacker is always allowed
 -- [CHANGED] every company starts with HR, who pays wages automatically and never quits
 Config.HR_AT_START = true
 Config.HR_CAN_QUIT = false
+Config.HR_WAGE_SHARE = 0.08 -- HR earns this share of the daily wage bill, no minimum (original: min 60/day)
+
+-- [NEW] with nobody working anywhere, the first Service Desk Analyst on Floor 1 is free (always a way back)
+Config.FIRST_WORKER_FREE = true
 
 -- ===== treats: t = seconds, m = output mult, k = cost as seconds of base output, c = min cost =====
 Config.Treats = {

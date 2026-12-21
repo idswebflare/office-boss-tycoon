@@ -179,7 +179,7 @@ local function payStep(s: Session, dt: number)
 	if nq > 0 and not anyWorkers(S) then
 		notify(s, "info", {
 			text = string.format(
-				"😡 Everyone quit!\n\nAll your workers walked out because they weren't paid for %d days. Hire new staff and keep up with Payroll, or hire 👮 HR to pay everyone automatically.",
+				"😡 Everyone quit!\n\nAll your workers walked out because they weren't paid for %d days. Your first new Service Desk Analyst on Floor 1 is FREE, so you can always start earning again.",
 				Config.QUIT
 			),
 		})
