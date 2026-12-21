@@ -1285,7 +1285,15 @@ end
 local function onJoin(player: Player)
 	local plot = PlotService.claim(player)
 	if not plot then
-		player:Kick("This server is full of towers. Please join another server!")
+		-- all 8 towers are taken: move this player to a fresh server of their own instead of kicking them
+		local ok = pcall(function()
+			local opts = Instance.new("TeleportOptions")
+			opts.ShouldReserveServer = true
+			game:GetService("TeleportService"):TeleportAsync(game.PlaceId, { player }, opts)
+		end)
+		if not ok then
+			player:Kick("This server is full of towers. Please rejoin to get your own!")
+		end
 		return
 	end
 	MonetizationService.load(player)
