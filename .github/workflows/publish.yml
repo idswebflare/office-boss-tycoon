@@ -1,7 +1,7 @@
 # Builds the game with Rojo and publishes it to Roblox on every push to main.
 # One-time setup (repo Settings > Secrets and variables > Actions):
 #   Secret   ROBLOX_API_KEY   an Open Cloud API key with the universe:publish permission for this game
-#   Variable ROBLOX_PLACE_ID  the place's ID (Creator Dashboard > your game > Places > click the place: it's in the URL)
+#   Variable (or secret) ROBLOX_PLACE_ID  the place's ID (Creator Dashboard > your game > Places > click the place: it's in the URL)
 name: Publish to Roblox
 
 on:
@@ -31,11 +31,16 @@ jobs:
       - name: Publish to Roblox
         env:
           API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+          PLACE_ID: ${{ vars.ROBLOX_PLACE_ID || secrets.ROBLOX_PLACE_ID }}
         run: |
           set -euo pipefail
-          if [ -z "${API_KEY}" ] || [ -z "${PLACE_ID}" ]; then
-            echo "::error::Add the ROBLOX_API_KEY secret and the ROBLOX_PLACE_ID variable in the repo settings"
+          PLACE_ID=$(tr -cd '0-9' <<<"${PLACE_ID}")
+          if [ -z "${API_KEY}" ]; then
+            echo "::error::Missing secret ROBLOX_API_KEY (Settings > Secrets and variables > Actions > Secrets)"
+            exit 1
+          fi
+          if [ -z "${PLACE_ID}" ]; then
+            echo "::error::Missing ROBLOX_PLACE_ID (Settings > Secrets and variables > Actions > Variables), exact name, digits only"
             exit 1
           fi
           resp=$(curl -sS -w '\n%{http_code}' -X PATCH "https://apis.roblox.com/assets/v1/assets/${PLACE_ID}" \
