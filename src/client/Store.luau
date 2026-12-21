@@ -71,12 +71,7 @@ function Store.action(name: string, ...: any): boolean
 	if typeof(msg) == "string" then
 		local pass = string.match(msg, "^needpass:(%w+)$")
 		if pass then
-			local id = (Config.GamePasses :: any)[pass]
-			if id and id ~= 0 then
-				MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, id)
-			else
-				Store.toast("This needs the " .. pass .. " game pass (not on sale yet)", true)
-			end
+			Store.buy(pass)
 		else
 			Store.toast(msg, not res)
 		end
@@ -87,11 +82,14 @@ end
 -- Robux purchases. key = a Config.GamePasses or Config.Products key.
 local priceCache: { [string]: number | false } = {}
 function Store.idFor(key: string): (number, string)
-	local pass = (Config.GamePasses :: any)[key]
-	if pass ~= nil then
-		return pass, "pass"
+	local kind = if (Config.GamePasses :: any)[key] ~= nil then "pass" else "product"
+	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("ShopIds")
+	local resolved = folder and folder:GetAttribute(key)
+	if typeof(resolved) == "number" and resolved ~= 0 then
+		return resolved, kind
 	end
-	return (Config.Products :: any)[key] or 0, "product"
+	local fixed = if kind == "pass" then (Config.GamePasses :: any)[key] else (Config.Products :: any)[key]
+	return fixed or 0, kind
 end
 
 -- Robux price from Roblox (cached); nil while loading or if not on sale

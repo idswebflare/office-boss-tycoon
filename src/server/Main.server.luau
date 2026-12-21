@@ -10,9 +10,11 @@ local Services = script.Parent.Services
 local PlotService = require(Services.PlotService)
 local LeaderboardService = require(Services.LeaderboardService)
 local GameService = require(Services.GameService)
+local MonetizationService = require(Services.MonetizationService)
 
 Players.CharacterAutoLoads = true
 
+MonetizationService.resolve()
 PlotService.init()
 LeaderboardService.start()
 GameService.start()
