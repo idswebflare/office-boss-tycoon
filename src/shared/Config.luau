@@ -189,6 +189,7 @@ Config.Products = {
 	CoinsLarge = 0, -- 6 hours of income (at least 400K)
 	Overtime = 0, -- x2 output for 10 minutes (stacks up to 1 hour)
 	SkipFloor = 0, -- unlock your next floor (or the penthouse) instantly
+	CoinsMega = 0, -- 24 hours of income (at least 2M)
 }
 Config.VIP_INCOME = 0.25
 Config.AUTO_BONK_DELAY = 3 -- average seconds before the robot bonks a slacker
@@ -196,23 +197,42 @@ Config.ProductCoins = {
 	CoinsSmall = { seconds = 600, min = 5000 },
 	CoinsMedium = { seconds = 3600, min = 50000 },
 	CoinsLarge = { seconds = 21600, min = 400000 },
+	CoinsMega = { seconds = 86400, min = 2000000 },
 }
 Config.OVERTIME_PRODUCT = 600
 Config.OVERTIME_MAX = 3600
 
 -- What the shop shows, in order. `price` is only the suggested Robux price for when you create it.
 Config.Shop = {
-	{ key = "DoubleIncome", kind = "pass", emoji = "💰", name = "2x Income", desc = "Double the coins from every worker, forever.", price = 199 },
-	{ key = "AutoBonker", kind = "pass", emoji = "🤖", name = "Auto Bonker", desc = "A robot bonks slackers on every floor for you, even offline.", price = 149 },
-	{ key = "DoubleBonk", kind = "pass", emoji = "🏏", name = "2x Bonk Coins", desc = "Every bonk pays double.", price = 99 },
-	{ key = "VIP", kind = "pass", emoji = "👑", name = "VIP Boss", desc = "+25% income, never fined, gold VIP tag over your head.", price = 249 },
+	{ key = "DoubleIncome", kind = "pass", emoji = "💰", name = "2x Income", desc = "Double the coins from every worker, forever.", price = 399 },
+	{ key = "AutoBonker", kind = "pass", emoji = "🤖", name = "Auto Bonker", desc = "A robot bonks slackers on every floor for you, even offline.", price = 299 },
+	{ key = "DoubleBonk", kind = "pass", emoji = "🏏", name = "2x Bonk Coins", desc = "Every bonk pays double.", price = 149 },
+	{ key = "VIP", kind = "pass", emoji = "👑", name = "VIP Boss", desc = "+25% income, never fined, gold VIP tag over your head.", price = 499 },
 	{ key = "VipDecor", kind = "pass", emoji = "🏆", name = "Golden Statue", desc = "A solid gold statue of your avatar in your penthouse (+5% income).", price = 99 },
-	{ key = "SkipFloor", kind = "product", emoji = "🛗", name = "Skip a Floor", desc = "Unlock your next floor right now (or the penthouse).", price = 149 },
+	{ key = "SkipFloor", kind = "product", emoji = "🛗", name = "Skip a Floor", desc = "Unlock your next floor right now (or the penthouse).", price = 99 },
 	{ key = "Overtime", kind = "product", emoji = "⚡", name = "Overtime Rush", desc = "x2 output for 10 minutes. Stacks up to 1 hour.", price = 49 },
 	{ key = "CoinsSmall", kind = "product", emoji = "🪙", name = "Coin Bag", desc = "10 minutes of income (at least 5K).", price = 25 },
 	{ key = "CoinsMedium", kind = "product", emoji = "💼", name = "Coin Briefcase", desc = "1 hour of income (at least 50K).", price = 99 },
 	{ key = "CoinsLarge", kind = "product", emoji = "🏦", name = "Coin Vault", desc = "6 hours of income (at least 400K).", price = 399 },
+	{ key = "CoinsMega", kind = "product", emoji = "👑", name = "Mega Vault", desc = "A whole DAY of income at once (at least 2M). The ultimate boss move.", price = 999 },
 }
+
+-- ===== daily login rewards [NEW] =====
+-- Claim once per day (UTC). Coming back the next day grows your streak; missing a day starts again at day 1.
+-- Reward = the larger of `min` coins or `seconds` of your current income. Day 7 also gives Overtime.
+Config.Daily = {
+	{ min = 500, seconds = 300 },
+	{ min = 1000, seconds = 600 },
+	{ min = 2000, seconds = 900 },
+	{ min = 3500, seconds = 1200 },
+	{ min = 5000, seconds = 1800 },
+	{ min = 8000, seconds = 2700 },
+	{ min = 15000, seconds = 3600, overtime = 600 },
+}
+
+-- ===== playing with friends [NEW] =====
+Config.FRIEND_BONUS = 0.10 -- +10% income per friend in the same server
+Config.FRIEND_BONUS_MAX = 3 -- counted up to 3 friends (+30%)
 
 -- ===== sounds [NEW]. Swap for Creator Store audio IDs ("rbxassetid://123") when you pick your own =====
 Config.Sounds = {

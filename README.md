@@ -90,16 +90,20 @@ its ID in `src/shared/Config.luau` (`Config.GamePasses` / `Config.Products`):
 
 | Config key | Type | Name | Suggested Robux |
 |---|---|---|---|
-| DoubleIncome | Pass | 2x Income | 199 |
-| AutoBonker | Pass | Auto Bonker | 149 |
-| DoubleBonk | Pass | 2x Bonk Coins | 99 |
-| VIP | Pass | VIP Boss (+25% income, no fines, gold tag) | 249 |
+| DoubleIncome | Pass | 2x Income | 399 |
+| AutoBonker | Pass | Auto Bonker | 299 |
+| DoubleBonk | Pass | 2x Bonk Coins | 149 |
+| VIP | Pass | VIP Boss (+25% income, no fines, gold tag) | 499 |
 | VipDecor | Pass | Golden Statue (penthouse) | 99 |
-| SkipFloor | Product | Skip a Floor | 149 |
+| SkipFloor | Product | Skip a Floor | 99 |
 | Overtime | Product | Overtime Rush (x2 for 10 min) | 49 |
 | CoinsSmall | Product | Coin Bag (10 min of income) | 25 |
 | CoinsMedium | Product | Coin Briefcase (1 h) | 99 |
 | CoinsLarge | Product | Coin Vault (6 h) | 399 |
+| CoinsMega | Product | Mega Vault (24 h, at least 2M) | 999 |
+
+Also built in: daily login rewards (7-day streak, opens on join) and +10% income per friend in your server
+(up to +30%), with an Invite button in the Visit panel and Settings.
 
 Coin packs scale with your current income, so they stay worth buying at every stage. Products are granted
 through `ProcessReceipt` with the PurchaseId remembered in the save, so a retry never pays out twice.

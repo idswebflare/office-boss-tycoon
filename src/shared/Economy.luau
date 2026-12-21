@@ -53,6 +53,7 @@ export type State = {
 	last: number,
 	hrStart: boolean?,
 	receipts: { string }?,
+	daily: { last: number, streak: number },
 }
 
 local Economy = {}
@@ -115,6 +116,7 @@ function Economy.fresh(): State
 		set = { visitors = "friends", fp = true, mute = false },
 		last = os.time(),
 		hrStart = Config.HR_AT_START,
+		daily = { last = 0, streak = 0 },
 	}
 end
 
@@ -295,12 +297,13 @@ function Economy.phBonus(S: State, vip: boolean?): number
 end
 
 -- vipDecor = owns the statue spot pass; vipBoss = owns the VIP pass (+25%)
-function Economy.totalCps(S: State, doubleIncome: boolean, vipDecor: boolean?, vipBoss: boolean?): number
+-- extra = any other bonus share (e.g. 0.2 for two friends in the server)
+function Economy.totalCps(S: State, doubleIncome: boolean, vipDecor: boolean?, vipBoss: boolean?, extra: number?): number
 	local t = 0
 	for fi = 1, #S.fl do
 		t += Economy.floorCps(S, fi)
 	end
-	t *= 1 + Economy.phBonus(S, vipDecor) + (if vipBoss then Config.VIP_INCOME else 0)
+	t *= 1 + Economy.phBonus(S, vipDecor) + (if vipBoss then Config.VIP_INCOME else 0) + (extra or 0)
 	if doubleIncome then
 		t *= 2
 	end
@@ -386,6 +389,20 @@ end
 
 function Economy.itCallout(fi: number): number
 	return 200 * 4 ^ (fi - 1)
+end
+
+-- Daily reward: which day of the 7-day cycle comes next, and whether it can be claimed today
+function Economy.dailyStatus(S: State, today: number): (boolean, number, number)
+	local d = S.daily
+	local can = d.last < today
+	local streak = if d.last == today - 1 then d.streak + 1 elseif d.last == today then d.streak else 1
+	local day = (streak - 1) % #Config.Daily + 1
+	return can, streak, day
+end
+
+function Economy.dailyReward(day: number, cps: number): number
+	local r = Config.Daily[day]
+	return math.max(r.min, math.floor(cps * r.seconds))
 end
 
 function Economy.bonkGain(S: State, fi: number, slack: boolean, floorCps: number): number

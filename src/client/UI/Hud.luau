@@ -41,6 +41,7 @@ local cpsL: TextLabel
 local dayL: TextLabel
 local floorL: TextLabel
 local otL: TextLabel
+local dailyB: TextButton
 
 function Hud.build(openPanel: (string) -> ())
 	local gui = Kit.gui
@@ -80,6 +81,13 @@ function Hud.build(openPanel: (string) -> ())
 	floorL.LayoutOrder = 4
 	otL = Kit.text(card, "", 14, Color3.fromHex("ffd84d"), true)
 	otL.LayoutOrder = 5
+	dailyB = Kit.button(card, "🎁 Daily reward ready!", C.gold, function()
+		openPanel("daily")
+	end)
+	dailyB.LayoutOrder = 6
+	dailyB.Size = UDim2.new(1, 0, 0, 30)
+	dailyB.TextSize = 14
+	dailyB.Visible = false
 
 	local menu = Instance.new("Frame")
 	menu.Name = "Menu"
@@ -170,6 +178,8 @@ function Hud.update()
 	end
 	coinsL.Text = "🪙 " .. Format.num(Store.coins())
 	cpsL.Text = "+" .. Format.num(x.cps or 0) .. "/s" .. (if x.passes and x.passes.double then "  💎x2" else "")
+		.. (if (x.friends or 0) > 0 then string.format("  👥+%d%%", math.floor(x.friends * Config.FRIEND_BONUS * 100)) else "")
+	dailyB.Visible = x.daily ~= nil and x.daily.can == true
 	local tm = (S.tm + math.min(os.clock() - Store.recvAt, 1) / Config.DAY) % 1
 	local night = DayCycle.isNight(tm)
 	dayL.Text = string.format("Day %d · %s %s", S.day, Format.clock(DayCycle.clock(tm) / 24), if night then "🌙" else "☀️")

@@ -530,6 +530,13 @@ renderers.visit = function(a)
 			Panels.close()
 		end, C.blue) } })
 	end
+	table.insert(rows, {
+		key = "invite",
+		title = "📨 Invite friends",
+		sub = string.format("Every friend in your server gives you +%d%% income (up to +%d%%).", math.floor(Config.FRIEND_BONUS * 100), math.floor(Config.FRIEND_BONUS * Config.FRIEND_BONUS_MAX * 100)),
+		order = 1,
+		buttons = { btn("Invite", true, invite, C.good) },
+	})
 	local hostId = a and a.host
 	local n = 0
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -594,6 +601,50 @@ renderers.ranks = function()
 	Kit.footer({})
 end
 
+-- ===== daily reward =====
+renderers.daily = function()
+	local x = Store.x
+	local d = x and x.daily
+	if not d then
+		return
+	end
+	open("daily", "🎁 Daily reward")
+	local rows: { Kit.Row } = {
+		{ key = "info", title = if d.can then string.format("Day %d is ready! 🔥 %d-day streak", d.day, d.streak) else "Claimed today ✓ Come back tomorrow!",
+			sub = "Come back every day to grow your streak. Miss a day and it starts again.", order = 0 },
+	}
+	for i, r in ipairs(Config.Daily) do
+		local amount = Economy.dailyReward(i, x.cps or 0)
+		local isNext = i == d.day
+		table.insert(rows, {
+			key = "d" .. i,
+			title = string.format("Day %d%s", i, if i == #Config.Daily then "  ⭐ big one" else ""),
+			sub = "+" .. fmt(amount) .. " 🪙" .. (if r.overtime then " + ⚡ Overtime x2" else ""),
+			order = i,
+			active = isNext and d.can,
+		})
+	end
+	Kit.rows(rows)
+	Kit.footer({ { text = if d.can then "🎁 Claim day " .. d.day else "See you tomorrow", enabled = d.can, color = C.gold, onClick = function()
+		act("ClaimDaily")
+		Panels.close()
+	end } })
+end
+
+local function invite()
+	local SocialService = game:GetService("SocialService")
+	local ok, can = pcall(function()
+		return SocialService:CanSendGameInviteAsync(me)
+	end)
+	if ok and can then
+		pcall(function()
+			SocialService:PromptGameInvite(me)
+		end)
+	else
+		Store.toast("Invites aren't available on this device right now", true)
+	end
+end
+
 -- ===== shop =====
 renderers.shop = function()
 	open("shop", "💎 Boss Shop")
@@ -644,6 +695,12 @@ renderers.settings = function()
 			buttons = { btn("Change", true, function()
 				act("Setting", "visitors", nextMode[S.set.visitors] or "friends")
 			end, C.off) } },
+		{ key = "daily", title = "🎁 Daily reward", sub = "Your 7-day login streak.", order = 5,
+			buttons = { btn("Open", true, function()
+				Panels.open("daily")
+			end, C.off) } },
+		{ key = "invite", title = "📨 Invite friends", sub = "+10% income for every friend in your server.", order = 6,
+			buttons = { btn("Invite", true, invite, C.good) } },
 		{ key = "photo", title = "📸 Photo mode", sub = "Hides every button for clean screenshots. Tap the screen to bring them back.", order = 4,
 			buttons = { btn("Hide UI", true, function()
 				Panels.close()

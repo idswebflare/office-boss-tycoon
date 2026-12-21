@@ -44,6 +44,7 @@ export type Session = {
 	silent: boolean,
 	cps: number,
 	ready: boolean,
+	friends: number,
 }
 
 local GameService = {}
@@ -356,7 +357,7 @@ local function sim(s: Session, dt: number)
 			end
 		end
 	end
-	s.cps = Economy.totalCps(S, pp.double, pp.vipDecor, pp.vip)
+	s.cps = Economy.totalCps(S, pp.double, pp.vipDecor, pp.vip, s.friends * Config.FRIEND_BONUS)
 	S.pt += dt
 	S.coins += s.cps * dt
 	if S.coins > S.best then
@@ -383,7 +384,12 @@ local function sync(s: Session, full: boolean)
 		hrPhase = s.hrPhase,
 		passes = passes(s),
 		full = full,
-	})
+		daily = (function()
+			local can, streak, day = Economy.dailyStatus(s.S, os.time() // 86400)
+			return { can = can, streak = streak, day = day }
+		end)(),
+		friends = s.friends,
+	} :: any)
 	StateEv:FireClient(s.player, snap)
 end
 
@@ -1101,6 +1107,28 @@ A.Restart = function(s, confirm)
 	return true, "🔄 New company founded!"
 end
 
+A.ClaimDaily = function(s)
+	local today = os.time() // 86400
+	local can, streak, day = Economy.dailyStatus(s.S, today)
+	if not can then
+		return false, "Already claimed today. Come back tomorrow!"
+	end
+	local v = Economy.dailyReward(day, s.cps)
+	s.S.coins += v
+	if s.S.coins > s.S.best then
+		s.S.best = s.S.coins
+	end
+	s.S.daily = { last = today, streak = streak }
+	local extra = ""
+	local ot = Config.Daily[day].overtime
+	if ot then
+		s.S.ot = math.min(s.S.ot + ot, Config.OVERTIME_MAX)
+		extra = " + ⚡ Overtime!"
+	end
+	notify(s, "sfx", "gift")
+	return true, string.format("🎁 Day %d reward: +%s 🪙%s (%d-day streak 🔥)", day, Format.num(v), extra, streak)
+end
+
 A.Setting = function(s, key, value)
 	local set = s.S.set
 	if key == "visitors" and (value == "friends" or value == "everyone" or value == "nobody") then
@@ -1284,6 +1312,7 @@ local function onJoin(player: Player)
 		silent = false,
 		cps = 0,
 		ready = false,
+		friends = 0,
 	}
 	sessions[player] = s
 
@@ -1316,6 +1345,12 @@ local function onJoin(player: Player)
 	end
 	updateLeaderstats(s)
 	sync(s, true)
+	task.delay(4, function()
+		if s.ready and Economy.dailyStatus(s.S, os.time() // 86400) then
+			notify(s, "panel", { name = "daily" })
+		end
+	end)
+	task.spawn(GameService.refreshFriends, s, true)
 end
 
 local function saveSession(s: Session, release: boolean)
@@ -1342,6 +1377,41 @@ local function onLeave(player: Player)
 	PenthouseService.remove(s.plot)
 	PlotService.release(s.plot)
 	saveSession(s, true)
+	task.spawn(GameService.refreshFriends)
+end
+
+-- ================= friends =================
+local friendCache: { [string]: boolean } = {}
+local function areFriends(a: Player, b: Player): boolean
+	local key = math.min(a.UserId, b.UserId) .. ":" .. math.max(a.UserId, b.UserId)
+	local v = friendCache[key]
+	if v == nil then
+		local ok, res = pcall(function()
+			return a:IsFriendsWith(b.UserId)
+		end)
+		v = ok and res == true
+		friendCache[key] = v
+	end
+	return v
+end
+
+-- counts friends in the server for everyone; announce=true when `joined` just arrived
+function GameService.refreshFriends(joined: Session?, announce: boolean?)
+	for _, s in pairs(sessions) do
+		local n = 0
+		for _, o in pairs(sessions) do
+			if o ~= s and areFriends(s.player, o.player) then
+				n += 1
+				if announce and joined and o == joined then
+					toast(s, string.format("👋 Your friend %s joined! +%d%% income while you play together", o.player.DisplayName, math.floor(Config.FRIEND_BONUS * 100)))
+				end
+			end
+		end
+		s.friends = math.min(n, Config.FRIEND_BONUS_MAX)
+	end
+	if announce and joined and joined.friends > 0 then
+		toast(joined, string.format("👥 %d friend%s here: +%d%% income!", joined.friends, if joined.friends > 1 then "s" else "", math.floor(joined.friends * Config.FRIEND_BONUS * 100)))
+	end
 end
 
 function GameService.start()
