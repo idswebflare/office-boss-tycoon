@@ -32,6 +32,7 @@ jobs:
         env:
           API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           PLACE_ID: ${{ vars.ROBLOX_PLACE_ID || secrets.ROBLOX_PLACE_ID }}
+          UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID || '10792066176' }}
         run: |
           set -euo pipefail
           PLACE_ID=$(tr -cd '0-9' <<<"${PLACE_ID}")
@@ -63,7 +64,16 @@ jobs:
                 echo "::error::Publish failed: $(jq -c '.error' <<<"$r")"
                 exit 1
               fi
-              echo "✅ Published version $(jq -r '.response.revisionId' <<<"$r"). Rejoin the game on your phone to play it."
+              echo "✅ Published version $(jq -r '.response.revisionId' <<<"$r")."
+              # move running servers onto the new version (needs universe:write on the API key)
+              rc=$(curl -sS -o restart.json -w '%{http_code}' -X POST \
+                "https://apis.roblox.com/cloud/v2/universes/${UNIVERSE_ID}:restartServers" \
+                -H "x-api-key: ${API_KEY}" -H "Content-Type: application/json" -d '{}')
+              if [ "${rc}" = "200" ]; then
+                echo "🔄 Restarting live servers, so players get the update straight away."
+              else
+                echo "::warning::Published, but couldn't restart servers (HTTP ${rc}: $(cat restart.json)). Tick 'write' on the API key's universe permission."
+              fi
               exit 0
             fi
           done
