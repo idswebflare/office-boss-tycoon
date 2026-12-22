@@ -86,12 +86,12 @@ local function build(lcf: CFrame, doors: BasePart): Kit
 	beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 0.2) })
 	beam.Parent = folder
 	-- floating sign above the doors
-	local signPart = Build.part({ Name = "SignAnchor", Size = Vector3.new(1, 1, 1), CFrame = doors.CFrame * CFrame.new(0, 8, 0), Transparency = 1, CanCollide = false, Parent = folder })
+	local signPart = Build.part({ Name = "SignAnchor", Size = Vector3.new(1, 1, 1), CFrame = doors.CFrame * CFrame.new(0, 6.2, 0), Transparency = 1, CanCollide = false, Parent = folder })
 	local sign = Instance.new("BillboardGui")
-	sign.Size = UDim2.fromOffset(260, 90)
-	sign.AlwaysOnTop = true
+	sign.Size = UDim2.fromScale(5.5, 1.4) -- sized in studs: it shrinks with distance like a real sign
+	sign.AlwaysOnTop = false
 	sign.LightInfluence = 0
-	sign.MaxDistance = 140
+	sign.MaxDistance = 80
 	sign.Adornee = signPart
 	sign.Parent = signPart
 	local bg = Instance.new("Frame")
@@ -104,7 +104,7 @@ local function build(lcf: CFrame, doors: BasePart): Kit
 	corner.Parent = bg
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = GOLD
-	stroke.Thickness = 3
+	stroke.Thickness = 2
 	stroke.Parent = bg
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(1, 1)
@@ -112,7 +112,7 @@ local function build(lcf: CFrame, doors: BasePart): Kit
 	t.Font = Enum.Font.GothamBlack
 	t.TextScaled = true
 	t.TextColor3 = GOLD
-	t.Text = "🛗 ELEVATOR\nGo to your office!"
+	t.Text = "🛗 Elevator"
 	t.Parent = bg
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 10)
@@ -124,7 +124,7 @@ local function build(lcf: CFrame, doors: BasePart): Kit
 		a1:Destroy()
 		a0:Destroy()
 	end)
-	return { folder = folder, arrows = arrows, beam = beam, a0 = a0, sign = sign, signPart = signPart, base = doors.CFrame * CFrame.new(0, 8, 0) }
+	return { folder = folder, arrows = arrows, beam = beam, a0 = a0, sign = sign, signPart = signPart, base = doors.CFrame * CFrame.new(0, 6.2, 0) }
 end
 
 function Guide.update(t: number)
@@ -160,7 +160,7 @@ function Guide.update(t: number)
 		local near = (root.Position - k.signPart.Position).Magnitude < 16
 		k.beam.Enabled = not near
 	end
-	k.signPart.CFrame = k.base * CFrame.new(0, math.sin(t * 3) * 0.6, 0)
+	k.signPart.CFrame = k.base * CFrame.new(0, math.sin(t * 2) * 0.15, 0)
 end
 
 return Guide
