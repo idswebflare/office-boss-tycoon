@@ -1263,6 +1263,9 @@ local function onCharacter(s: Session, ch: Model)
 end
 
 local function catchUp(s: Session)
+	if Config.OFFLINE_CAP <= 0 then
+		return -- paused while away: everything resumes exactly where you left it
+	end
 	local away = math.min(os.time() - (s.S.last or os.time()), Config.OFFLINE_CAP)
 	if away < 5 then
 		return

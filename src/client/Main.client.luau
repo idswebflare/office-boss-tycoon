@@ -18,6 +18,7 @@ local Bat = require(script.Parent.Bat)
 local Office = require(script.Parent.View.Office)
 local Fx = require(script.Parent.View.Fx)
 local Atmosphere = require(script.Parent.View.Atmosphere)
+local Guide = require(script.Parent.View.Guide)
 local Kit = require(script.Parent.UI.Kit)
 local Hud = require(script.Parent.UI.Hud)
 local Panels = require(script.Parent.UI.Panels)
@@ -191,6 +192,7 @@ RunService.RenderStepped:Connect(function(dt)
 		Office.update(view, dt, t)
 	end
 	Hud.update()
+	Guide.update(t)
 	local S = Store.S
 	local tm = (S.tm + math.min(os.clock() - Store.recvAt, 1) / Config.DAY) % 1
 	Atmosphere.update(dt, DayCycle.clock(tm))

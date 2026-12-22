@@ -34,13 +34,25 @@ Kit.gui = gui
 
 local scale = Instance.new("UIScale")
 scale.Parent = gui
+local rescaled = Instance.new("BindableEvent")
+Kit.Rescaled = rescaled.Event
+-- Phones in landscape are short (about 360-430 px), so scale by height but never below 0.8:
+-- text stays readable everywhere, and the HUD re-flows itself to fit (see Kit.logical()).
 local function rescale()
 	local cam = workspace.CurrentCamera
 	if not cam then
 		return
 	end
 	local vp = cam.ViewportSize
-	scale.Scale = math.clamp(math.min(vp.X / 1000, vp.Y / 640), 0.62, 1.25)
+	scale.Scale = math.clamp(math.min(vp.X / 950, vp.Y / 560), 0.8, 1.3)
+	rescaled:Fire()
+end
+
+-- screen size in UI units (after scaling)
+function Kit.logical(): Vector2
+	local cam = workspace.CurrentCamera
+	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+	return vp / scale.Scale
 end
 rescale()
 if workspace.CurrentCamera then
@@ -153,7 +165,7 @@ do
 	panelTitle = Instance.new("TextLabel")
 	panelTitle.BackgroundTransparency = 1
 	panelTitle.Font = Enum.Font.GothamBlack
-	panelTitle.TextSize = 22
+	panelTitle.TextSize = 24
 	panelTitle.TextColor3 = C.gold
 	panelTitle.TextXAlignment = Enum.TextXAlignment.Left
 	panelTitle.Position = UDim2.fromOffset(18, 10)
@@ -166,14 +178,14 @@ do
 	end)
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -10, 0, 10)
-	close.Size = UDim2.fromOffset(40, 36)
+	close.Size = UDim2.fromOffset(48, 42)
 	close.ZIndex = 22
 
 	panelList = Instance.new("ScrollingFrame")
 	panelList.BackgroundTransparency = 1
 	panelList.BorderSizePixel = 0
-	panelList.Position = UDim2.fromOffset(12, 54)
-	panelList.Size = UDim2.new(1, -24, 1, -116)
+	panelList.Position = UDim2.fromOffset(12, 60)
+	panelList.Size = UDim2.new(1, -24, 1, -126)
 	panelList.CanvasSize = UDim2.new()
 	panelList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	panelList.ScrollBarThickness = 6
@@ -189,7 +201,7 @@ do
 	panelFooter.BackgroundTransparency = 1
 	panelFooter.AnchorPoint = Vector2.new(0, 1)
 	panelFooter.Position = UDim2.new(0, 12, 1, -10)
-	panelFooter.Size = UDim2.new(1, -24, 0, 46)
+	panelFooter.Size = UDim2.new(1, -24, 0, 52)
 	panelFooter.ZIndex = 22
 	panelFooter.Parent = panelFrame
 	local fl = Instance.new("UIListLayout")
@@ -265,7 +277,8 @@ function Kit.footer(buttons: { { text: string, enabled: boolean, color: Color3?,
 	for _, b in ipairs(buttons) do
 		local btn = Kit.button(panelFooter, b.text, if b.enabled then b.color else C.off, if b.enabled then b.onClick else nil)
 		btn.AutomaticSize = Enum.AutomaticSize.X
-		btn.Size = UDim2.fromOffset(110, 40)
+		btn.Size = UDim2.fromOffset(120, 46)
+		btn.TextSize = 17
 		local p = Instance.new("UIPadding")
 		p.PaddingLeft = UDim.new(0, 12)
 		p.PaddingRight = UDim.new(0, 12)
@@ -279,23 +292,23 @@ local function buildRow(r: Row): Frame
 	f.Name = r.key
 	f.BackgroundColor3 = C.row
 	f.AutomaticSize = Enum.AutomaticSize.Y
-	f.Size = UDim2.new(1, -8, 0, 54)
+	f.Size = UDim2.new(1, -8, 0, 62)
 	Kit.corner(f, 10)
 	Kit.pad(f, 10)
 	local texts = Instance.new("Frame")
 	texts.Name = "Texts"
 	texts.BackgroundTransparency = 1
 	texts.AutomaticSize = Enum.AutomaticSize.Y
-	texts.Size = UDim2.new(1, -150, 0, 20)
+	texts.Size = UDim2.new(1, -170, 0, 20)
 	texts.Parent = f
 	local tl = Instance.new("UIListLayout")
 	tl.Padding = UDim.new(0, 2)
 	tl.SortOrder = Enum.SortOrder.LayoutOrder
 	tl.Parent = texts
-	local t = Kit.text(texts, "", 17, C.text, true)
+	local t = Kit.text(texts, "", 19, C.text, true)
 	t.Name = "Title"
 	t.LayoutOrder = 1
-	local s = Kit.text(texts, "", 14, C.muted, false)
+	local s = Kit.text(texts, "", 15, C.muted, false)
 	s.Name = "Sub"
 	s.LayoutOrder = 2
 	local btns = Instance.new("Frame")
@@ -303,13 +316,13 @@ local function buildRow(r: Row): Frame
 	btns.BackgroundTransparency = 1
 	btns.AnchorPoint = Vector2.new(1, 0.5)
 	btns.Position = UDim2.new(1, 0, 0.5, 0)
-	btns.Size = UDim2.new(0, 145, 1, 0)
+	btns.Size = UDim2.new(0, 160, 1, 0)
 	btns.Parent = f
 	local bl = Instance.new("UIListLayout")
 	bl.FillDirection = Enum.FillDirection.Vertical
 	bl.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	bl.VerticalAlignment = Enum.VerticalAlignment.Center
-	bl.Padding = UDim.new(0, 4)
+	bl.Padding = UDim.new(0, 6)
 	bl.Parent = btns
 	f.Parent = panelList
 	return f
@@ -333,7 +346,7 @@ function Kit.rows(rows: { Row })
 		local sub = texts:FindFirstChild("Sub") :: TextLabel
 		title.Text = r.title
 		title.TextColor3 = if r.header then C.gold else C.text
-		title.TextSize = if r.header then 18 else 17
+		title.TextSize = if r.header then 20 else 19
 		sub.Text = r.sub or ""
 		sub.Visible = r.sub ~= nil and r.sub ~= ""
 		local holder = frame:FindFirstChild("Buttons") :: Frame
@@ -347,13 +360,14 @@ function Kit.rows(rows: { Row })
 		table.sort(existing, function(a, b)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
-		texts.Size = UDim2.new(1, if #specs > 0 then -150 else 0, 0, 20)
+		texts.Size = UDim2.new(1, if #specs > 0 then -170 else 0, 0, 20)
 		for bi, spec in ipairs(specs) do
 			local b = existing[bi]
 			if not b then
 				b = Kit.button(holder, "", C.gold, nil)
-				b.Size = UDim2.fromOffset(140, 34)
-				b.TextSize = 15
+				b.Size = UDim2.fromOffset(156, 42)
+				b.TextSize = 17
+				b.TextWrapped = true
 				b.TextScaled = false
 				b.LayoutOrder = bi
 				b.Activated:Connect(function()
@@ -389,8 +403,8 @@ end
 local toastHolder = Instance.new("Frame")
 toastHolder.BackgroundTransparency = 1
 toastHolder.AnchorPoint = Vector2.new(0.5, 0)
-toastHolder.Position = UDim2.new(0.5, 0, 0, 70)
-toastHolder.Size = UDim2.new(0.8, 0, 0, 200)
+toastHolder.Position = UDim2.new(0.5, 0, 0, 10)
+toastHolder.Size = UDim2.new(0.46, 0, 0, 200)
 toastHolder.ZIndex = 40
 toastHolder.Parent = gui
 local tlay = Instance.new("UIListLayout")
@@ -409,7 +423,7 @@ function Kit.toast(text: string, bad: boolean?)
 	f.BackgroundColor3 = if bad then Color3.fromHex("3b1418") else C.bg
 	f.BackgroundTransparency = 0.08
 	f.Font = Enum.Font.GothamBold
-	f.TextSize = 16
+	f.TextSize = 17
 	f.TextColor3 = if bad then Color3.fromHex("ffb4b4") else C.text
 	f.Text = text
 	f.TextWrapped = true
@@ -417,7 +431,7 @@ function Kit.toast(text: string, bad: boolean?)
 	Kit.corner(f, 10)
 	Kit.pad(f, 10)
 	local lim = Instance.new("UISizeConstraint")
-	lim.MaxSize = Vector2.new(560, 200)
+	lim.MaxSize = Vector2.new(460, 200)
 	lim.Parent = f
 	f.Parent = toastHolder
 	if bad then
@@ -488,7 +502,7 @@ function Kit.ask(text: string, okText: string, onOk: (string?) -> (), input: str
 	lay.Padding = UDim.new(0, 12)
 	lay.SortOrder = Enum.SortOrder.LayoutOrder
 	lay.Parent = box
-	local t = Kit.text(box, text, 17, C.text, false)
+	local t = Kit.text(box, text, 18, C.text, false)
 	t.LayoutOrder = 1
 	local tb: TextBox? = nil
 	if input ~= nil then
@@ -510,14 +524,15 @@ function Kit.ask(text: string, okText: string, onOk: (string?) -> (), input: str
 	row.Name = "Row"
 	row.LayoutOrder = 3
 	row.BackgroundTransparency = 1
-	row.Size = UDim2.new(1, 0, 0, 40)
+	row.Size = UDim2.new(1, 0, 0, 46)
 	row.Parent = box
 	local rl = Instance.new("UIListLayout")
 	rl.FillDirection = Enum.FillDirection.Horizontal
 	rl.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	rl.Padding = UDim.new(0, 8)
 	rl.Parent = row
-	Kit.button(row, "Cancel", C.off, closeDialog)
+	local cancel = Kit.button(row, "Cancel", C.off, closeDialog)
+	cancel.Size = UDim2.fromOffset(130, 46)
 	if okText ~= "" then
 		local ok = Kit.button(row, okText, C.gold, function()
 			local v = if tb then tb.Text else nil
@@ -525,6 +540,11 @@ function Kit.ask(text: string, okText: string, onOk: (string?) -> (), input: str
 			onOk(v)
 		end)
 		ok.AutomaticSize = Enum.AutomaticSize.X
+		ok.Size = UDim2.fromOffset(130, 46)
+		local p = Instance.new("UIPadding")
+		p.PaddingLeft = UDim.new(0, 14)
+		p.PaddingRight = UDim.new(0, 14)
+		p.Parent = ok
 	end
 	setZ(shade, 51)
 end

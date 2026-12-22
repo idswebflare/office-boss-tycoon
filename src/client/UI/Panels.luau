@@ -618,8 +618,8 @@ renderers.daily = function()
 		local isNext = i == d.day
 		table.insert(rows, {
 			key = "d" .. i,
-			title = string.format("Day %d%s", i, if i == #Config.Daily then "  ⭐ big one" else ""),
-			sub = "+" .. fmt(amount) .. " 🪙" .. (if r.overtime then " + ⚡ Overtime x2" else ""),
+			title = string.format("Day %d%s", i, if i == #Config.Daily then "  ⭐ JACKPOT" else ""),
+			sub = "+" .. fmt(amount) .. " 🪙" .. (if r.overtime then string.format(" + ⚡ %d min Overtime x2", r.overtime // 60) else ""),
 			order = i,
 			active = isNext and d.can,
 		})

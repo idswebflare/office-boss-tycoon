@@ -6,7 +6,7 @@
 local Config = {}
 
 Config.GameName = "Office Boss Tycoon"
-Config.SaveVersion = 1
+Config.SaveVersion = 2
 
 -- ===== core timing =====
 Config.DAY = 90 -- seconds per in-game day
@@ -17,7 +17,9 @@ Config.HR_COST = 20000
 Config.DESKS = 12
 Config.START_COINS = 150
 Config.START_TIME = 0.3 -- time of day at a fresh start (0..1)
-Config.OFFLINE_CAP = 7200 -- seconds of offline progress, same as the original catchUp()
+-- [CHANGED] the company is paused while you're away: no offline progress, no wages piling up, no quits.
+-- Set to a number of seconds (the original game used 7200) to bring offline progress back.
+Config.OFFLINE_CAP = 0
 Config.SIM_STEP = 0.25 -- server simulation tick (seconds)
 Config.SYNC_RATE = 0.5 -- seconds between state snapshots sent to the owner
 
@@ -211,7 +213,7 @@ Config.OVERTIME_MAX = 3600
 -- What the shop shows, in order. `price` is only the suggested Robux price for when you create it.
 Config.Shop = {
 	{ key = "DoubleIncome", kind = "pass", emoji = "💰", name = "2x Income", desc = "Double the coins from every worker, forever.", price = 399 },
-	{ key = "AutoBonker", kind = "pass", emoji = "🤖", name = "Auto Bonker", desc = "A robot bonks slackers on every floor for you, even offline.", price = 299 },
+	{ key = "AutoBonker", kind = "pass", emoji = "🤖", name = "Auto Bonker", desc = "A robot bonks slackers on every floor for you, automatically.", price = 299 },
 	{ key = "DoubleBonk", kind = "pass", emoji = "🏏", name = "2x Bonk Coins", desc = "Every bonk pays double.", price = 149 },
 	{ key = "VIP", kind = "pass", emoji = "👑", name = "VIP Boss", desc = "+25% income, never fined, gold VIP tag over your head.", price = 499 },
 	{ key = "VipDecor", kind = "pass", emoji = "🏆", name = "Golden Statue", desc = "A solid gold statue of your avatar in your penthouse (+5% income).", price = 99 },
@@ -227,13 +229,13 @@ Config.Shop = {
 -- Claim once per day (UTC). Coming back the next day grows your streak; missing a day starts again at day 1.
 -- Reward = the larger of `min` coins or `seconds` of your current income. Day 7 also gives Overtime.
 Config.Daily = {
-	{ min = 500, seconds = 300 },
-	{ min = 1000, seconds = 600 },
-	{ min = 2000, seconds = 900 },
-	{ min = 3500, seconds = 1200 },
-	{ min = 5000, seconds = 1800 },
-	{ min = 8000, seconds = 2700 },
-	{ min = 15000, seconds = 3600, overtime = 600 },
+	{ min = 2500, seconds = 900 }, -- 15 min of income
+	{ min = 6000, seconds = 1800 }, -- 30 min
+	{ min = 12000, seconds = 3600 }, -- 1 hour
+	{ min = 25000, seconds = 5400, overtime = 300 }, -- 1.5 hours + 5 min Overtime
+	{ min = 50000, seconds = 7200 }, -- 2 hours
+	{ min = 100000, seconds = 10800, overtime = 600 }, -- 3 hours + 10 min Overtime
+	{ min = 250000, seconds = 21600, overtime = 900 }, -- 6 hours + 15 min Overtime
 }
 
 -- ===== playing with friends [NEW] =====

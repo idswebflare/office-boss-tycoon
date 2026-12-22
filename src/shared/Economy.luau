@@ -149,6 +149,23 @@ function Economy.migrate(s: any): State
 	if s.eq > s.bat then
 		s.eq = s.bat
 	end
+	-- v2: progress no longer runs while you're away. Repair what offline time did to older saves once.
+	if (s.v or 1) < 2 then
+		for _, f in ipairs(s.fl) do
+			for _, d in ipairs(f.d) do
+				d.br = false
+				d.fx = 0
+				d.up = 0
+				d.sk = false
+				d.cm = 0
+			end
+		end
+		if s.hr then
+			s.hr.up = 0
+			s.hr.sk = false
+		end
+		s.v = 2
+	end
 	-- saves from before "HR at start" get HR once
 	if Config.HR_AT_START and not s.hrStart then
 		s.hr = s.hr or { up = 0, sk = false }

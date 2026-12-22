@@ -50,7 +50,7 @@ function Hud.build(openPanel: (string) -> ())
 	card.BackgroundColor3 = C.bg
 	card.BackgroundTransparency = 0.15
 	card.Position = UDim2.fromOffset(12, 12)
-	card.Size = UDim2.fromOffset(260, 0)
+	card.Size = UDim2.fromOffset(250, 0)
 	card.AutomaticSize = Enum.AutomaticSize.Y
 	card.Parent = gui
 	Kit.corner(card, 12)
@@ -85,8 +85,8 @@ function Hud.build(openPanel: (string) -> ())
 		openPanel("daily")
 	end)
 	dailyB.LayoutOrder = 6
-	dailyB.Size = UDim2.new(1, 0, 0, 30)
-	dailyB.TextSize = 14
+	dailyB.Size = UDim2.new(1, 0, 0, 36)
+	dailyB.TextSize = 15
 	dailyB.Visible = false
 
 	local menu = Instance.new("Frame")
@@ -94,12 +94,26 @@ function Hud.build(openPanel: (string) -> ())
 	menu.BackgroundTransparency = 1
 	menu.AnchorPoint = Vector2.new(1, 0)
 	menu.Position = UDim2.new(1, -12, 0, 12)
-	menu.Size = UDim2.fromOffset(64, 480)
 	menu.Parent = gui
-	local ml = Instance.new("UIListLayout")
-	ml.Padding = UDim.new(0, 8)
-	ml.HorizontalAlignment = Enum.HorizontalAlignment.Right
-	ml.Parent = menu
+	-- a grid that becomes 2 columns on short screens, so it never reaches the jump button
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromOffset(62, 62)
+	grid.CellPadding = UDim2.fromOffset(8, 8)
+	grid.FillDirection = Enum.FillDirection.Vertical
+	grid.StartCorner = Enum.StartCorner.TopRight
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = menu
+	local function layoutMenu()
+		local n = 7
+		local size = Kit.logical()
+		local reserve = if UserInputService.TouchEnabled then 175 else 30
+		local rows = math.clamp(math.floor((size.Y - 12 - reserve + 8) / 70), 2, n)
+		local cols = math.ceil(n / rows)
+		grid.FillDirectionMaxCells = rows
+		menu.Size = UDim2.fromOffset(cols * 70, math.min(rows, n) * 70)
+	end
+	layoutMenu()
+	Kit.Rescaled:Connect(layoutMenu)
 	for _, b in ipairs({
 		{ "💎", "Shop", "shop" },
 		{ "🧾", "Payroll", "payroll" },
@@ -112,21 +126,21 @@ function Hud.build(openPanel: (string) -> ())
 		local bt = Kit.button(menu, b[1], C.bg, function()
 			openPanel(b[3])
 		end)
-		bt.Size = UDim2.fromOffset(60, 54)
-		bt.TextSize = 24
+		bt.LayoutOrder = #menu:GetChildren()
+		bt.TextSize = 26
 		bt.BackgroundTransparency = 0.15
 		local cap = Instance.new("TextLabel")
 		cap.BackgroundTransparency = 1
 		cap.AnchorPoint = Vector2.new(0.5, 1)
 		cap.Position = UDim2.new(0.5, 0, 1, -2)
-		cap.Size = UDim2.new(1, 0, 0, 12)
+		cap.Size = UDim2.new(1, 0, 0, 13)
 		cap.Font = Enum.Font.GothamBold
-		cap.TextSize = 10
+		cap.TextSize = 11
 		cap.TextColor3 = C.muted
 		cap.Text = b[2]
 		cap.Parent = bt
 		local pad = Instance.new("UIPadding")
-		pad.PaddingBottom = UDim.new(0, 12)
+		pad.PaddingBottom = UDim.new(0, 14)
 		pad.Parent = bt
 	end
 
@@ -191,8 +205,8 @@ function Hud.update()
 		floorL.Text = "👑 Penthouse"
 		floorL.TextColor3 = C.gold
 	else
-		floorL.Text = "Lobby · take the elevator 🛗"
-		floorL.TextColor3 = C.muted
+		floorL.Text = "👉 Follow the gold arrows to the 🛗 elevator"
+		floorL.TextColor3 = C.gold
 	end
 	otL.Text = if S.ot > 0 then string.format("⚡ Overtime x2 · %ds", math.ceil(S.ot)) else ""
 	otL.Visible = S.ot > 0
