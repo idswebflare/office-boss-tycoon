@@ -1254,8 +1254,9 @@ local function onCharacter(s: Session, ch: Model)
 		ch:WaitForChild("HumanoidRootPart", 10)
 		local plotCF = PlotService.plotCFrame(s.plot)
 		local lcf = Layout.levelCFrame(plotCF, 0)
-		local pos = Layout.toWorld(lcf, 0, 3, 6)
-		ch:PivotTo(CFrame.lookAt(pos, pos + lcf.LookVector))
+		-- spawn right in front of the lobby elevator, facing its doors
+		local pos = Layout.toWorld(lcf, Layout.ARRIVE.X + 1.5, 3, 0)
+		ch:PivotTo(CFrame.lookAt(pos, pos - lcf.RightVector))
 		s.loc = { kind = "lobby", level = 0, host = s.player.UserId }
 		sync(s, true)
 		vipTag(s)

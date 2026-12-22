@@ -157,6 +157,11 @@ function Worker.build(look: Look, parent: Instance): Rig
 	prop("sign", Vector3.new(3, 1.6, 0.15), Color3.fromHex("f4f1e8"), CFrame.new(0.9, -1.2, -0.4))
 	Build.label(props.sign.part :: Part, Enum.NormalId.Front, "PAY US!", Color3.fromHex("c0392b"), nil, 60)
 	Build.label(props.sign.part :: Part, Enum.NormalId.Back, "PAY US!", Color3.fromHex("c0392b"), nil, 60)
+	for _, g in ipairs(props.sign.part:GetChildren()) do
+		if g:IsA("SurfaceGui") then
+			g.Enabled = false
+		end
+	end
 
 	local stars = P(m, Vector3.new(2.2, 0.15, 2.2), Color3.fromHex("ffd84d"), Enum.Material.Neon)
 	stars.Shape = Enum.PartType.Cylinder
@@ -349,7 +354,15 @@ function Worker.update(rig: Rig, root: CFrame, kind: string, t: number, dt: numb
 	end
 	for name, pr in pairs(rig.props) do
 		local show = p.prop == name
-		pr.part.Transparency = if show then 0 else 1
+		if (pr.part.Transparency == 0) ~= show then
+			pr.part.Transparency = if show then 0 else 1
+			-- text on a hidden prop would still show through the body (the "PAY US!" sign)
+			for _, g in ipairs(pr.part:GetChildren()) do
+				if g:IsA("SurfaceGui") then
+					g.Enabled = show
+				end
+			end
+		end
 		local hand = if name == "clip" then armLCF else armRCF
 		put(if show then hand * pr.off else torsoCF)
 	end
