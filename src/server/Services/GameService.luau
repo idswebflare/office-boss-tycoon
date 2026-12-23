@@ -1402,6 +1402,8 @@ A.Setting = function(s, key, value)
 		set.fp = value
 	elseif key == "mute" and type(value) == "boolean" then
 		set.mute = value
+	elseif key == "low" and type(value) == "boolean" then
+		set.low = value
 	else
 		return false
 	end

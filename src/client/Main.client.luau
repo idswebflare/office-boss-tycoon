@@ -25,6 +25,7 @@ local Panels = require(script.Parent.UI.Panels)
 
 local player = Players.LocalPlayer
 Atmosphere.init()
+local lowGfx: boolean? = nil
 Atmosphere.watchWindows()
 local view: Office.View? = nil
 local plotCF: CFrame? = nil
@@ -254,6 +255,13 @@ RunService.RenderStepped:Connect(function(dt)
 	Guide.update(t)
 	local S = Store.S
 	local tm = (S.tm + math.min(os.clock() - Store.recvAt, 1) / Config.DAY) % 1
+	-- [NEW] low graphics: phones by default, or whatever the player chose in Settings
+	local S0 = Store.S
+	local wantLow = if S0 and S0.set.low ~= nil then S0.set.low == true else Store.isPhone()
+	if wantLow ~= lowGfx then
+		lowGfx = wantLow
+		Atmosphere.setLow(wantLow)
+	end
 	Atmosphere.update(dt, DayCycle.clock(tm))
 end)
 

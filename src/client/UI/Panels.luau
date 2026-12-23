@@ -822,6 +822,12 @@ renderers.settings = function()
 	local labels = { friends = "Friends only", everyone = "Everyone", nobody = "Nobody" }
 	local nextMode = { friends = "everyone", everyone = "nobody", nobody = "friends" }
 	Kit.rows({
+		{ key = "low", title = "🔋 Low graphics (smoother on phones)",
+			sub = (if (if S.set.low ~= nil then S.set.low else Store.isPhone()) then "On" else "Off") .. " · turns off glowing windows, glow and shadows",
+			order = 0,
+			buttons = { btn(if (if S.set.low ~= nil then S.set.low else Store.isPhone()) then "Turn off" else "Turn on", true, function()
+				act("Setting", "low", not (if S.set.low ~= nil then S.set.low else Store.isPhone()))
+			end) } },
 		{ key = "fp", title = "First-person view in the office", sub = if S.set.fp then "On" else "Off", order = 1,
 			buttons = { btn(if S.set.fp then "Turn off" else "Turn on", true, function()
 				act("Setting", "fp", not S.set.fp)

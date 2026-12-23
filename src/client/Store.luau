@@ -65,6 +65,12 @@ function Store.floor(): number?
 	return nil
 end
 
+-- touch screen with no keyboard = phone/tablet
+function Store.isPhone(): boolean
+	local UIS = game:GetService("UserInputService")
+	return UIS.TouchEnabled and not UIS.KeyboardEnabled
+end
+
 -- visiting someone's office floor: returns (floor, hostUserId)
 function Store.visitFloor(): (number?, number?)
 	local x = Store.x

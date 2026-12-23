@@ -52,7 +52,7 @@ export type State = {
 	f10: number?,
 	fl: { FloorState },
 	ph: { u: boolean, o: { [string]: number }, e: { [string]: number } },
-	set: { visitors: string, fp: boolean, mute: boolean },
+	set: { visitors: string, fp: boolean, mute: boolean, low: boolean? },
 	last: number,
 	hrStart: boolean?,
 	receipts: { string }?,
