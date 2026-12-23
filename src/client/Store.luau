@@ -15,6 +15,9 @@ local Store = {}
 Store.S = nil :: any -- State-shaped mirror, nil until the first snapshot
 Store.x = nil :: any -- extra: cps, loc, gift, passes, hrPhase, phB
 Store.recvAt = 0
+Store.V = nil :: any -- [NEW] view-only copy of the floor you're visiting in someone else's tower
+Store.vx = nil :: any -- its extras (host name, HR phase)
+local vHost = 0
 
 local changed = Instance.new("BindableEvent")
 Store.Changed = changed.Event
@@ -26,6 +29,17 @@ local askFn: ((string, string, () -> ()) -> ())? = nil
 Net.event("State").OnClientEvent:Connect(function(snap)
 	Store.S = Snapshot.apply(Store.S, snap)
 	Store.x = snap.x
+	local loc = snap.x and snap.x.loc
+	if snap.visit and loc then
+		if vHost ~= loc.host then
+			Store.V = nil
+			vHost = loc.host
+		end
+		Store.V = Snapshot.apply(Store.V, snap.visit)
+		Store.vx = snap.visit.x
+	else
+		Store.V, Store.vx, vHost = nil, nil, 0
+	end
 	Store.recvAt = os.clock()
 	changed:Fire()
 end)
@@ -49,6 +63,15 @@ function Store.floor(): number?
 		return x.loc.level
 	end
 	return nil
+end
+
+-- visiting someone's office floor: returns (floor, hostUserId)
+function Store.visitFloor(): (number?, number?)
+	local x = Store.x
+	if x and Store.V and x.loc.kind == "floor" and x.loc.host ~= Players.LocalPlayer.UserId then
+		return x.loc.level, x.loc.host
+	end
+	return nil, nil
 end
 
 function Store.bindUI(toast: (string, boolean?) -> (), ask: (string, string, () -> ()) -> ())

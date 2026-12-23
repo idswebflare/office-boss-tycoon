@@ -391,6 +391,21 @@ local function sync(s: Session, full: boolean)
 		end)(),
 		friends = s.friends,
 	} :: any)
+	-- [NEW] visiting someone's office: send a view-only copy of that one floor
+	if s.loc.kind == "floor" and s.loc.host ~= s.player.UserId then
+		local host = GameService.byUserId(s.loc.host)
+		if host and host.ready then
+			snap.visit = Snapshot.encode(host.S, s.loc.level, {
+				cps = 0,
+				phB = 0,
+				loc = s.loc,
+				hrPhase = host.hrPhase,
+				passes = {},
+				full = false,
+				name = host.player.DisplayName,
+			} :: any)
+		end
+	end
 	StateEv:FireClient(s.player, snap)
 end
 
@@ -1075,6 +1090,53 @@ A.UnlockFloor = function(s, i)
 	return true, "Floor unlocked! 🎉"
 end
 
+-- [NEW] who may look around someone's tower (offices and penthouse share one setting)
+local function canVisit(s: Session, host: Session): (boolean, string?)
+	if host == s then
+		return true
+	end
+	local mode = host.S.set.visitors
+	local allowed = mode == "everyone"
+	if mode == "friends" then
+		local ok, res = pcall(function()
+			return s.player:IsFriendsWith(host.player.UserId)
+		end)
+		allowed = ok and res == true
+	end
+	if not allowed then
+		return false, if mode == "friends" then "Only friends can visit " .. host.player.DisplayName .. "'s tower" else host.player.DisplayName .. "'s tower is closed to visitors"
+	end
+	return true
+end
+
+-- level 1..10 = an office floor (view only), 11 = penthouse
+local function visitTo(s: Session, host: Session, level: number): (boolean, string?)
+	local ok, why = canVisit(s, host)
+	if not ok then
+		return false, why
+	end
+	local hostId = host.player.UserId
+	local plotCF = PlotService.plotCFrame(host.plot)
+	local wasHere = s.loc.host == hostId
+	if level == #Config.Floors + 1 then
+		if not host.S.ph.u then
+			return false, "That penthouse isn't open yet"
+		end
+		teleport(s, PenthouseService.arrivalCFrame(plotCF), { kind = "ph", level = level, host = hostId })
+	else
+		if not Config.Floors[level] or not host.S.fl[level].u then
+			return false, "That floor isn't open yet"
+		end
+		local lcf = Layout.levelCFrame(plotCF, level)
+		local pos = Layout.toWorld(lcf, Layout.ARRIVE.X, 0, Layout.ARRIVE.Z)
+		teleport(s, CFrame.lookAt(pos, pos + lcf.RightVector), { kind = "floor", level = level, host = hostId })
+	end
+	if host ~= s and not wasHere then
+		toast(host, "👋 " .. s.player.DisplayName .. " is visiting your " .. (if level > #Config.Floors then "penthouse!" else "offices!"))
+	end
+	return true
+end
+
 A.Elevator = function(s, level)
 	if type(level) ~= "number" then
 		return false
@@ -1149,31 +1211,44 @@ A.SetDecor = function(s, key, tier)
 	return true
 end
 
-A.Visit = function(s, hostId)
+-- [NEW] riding the elevator inside someone else's tower (0 = go home)
+A.VisitFloor = function(s, level)
+	if type(level) ~= "number" then
+		return false
+	end
+	local host = GameService.byUserId(s.loc.host)
+	if level == 0 or not host or host == s then
+		GameService.goHome(s)
+		return true
+	end
+	return visitTo(s, host, math.floor(level))
+end
+
+-- Visit(hostId) = penthouse (as before); Visit(hostId, floor) = that office floor
+A.Visit = function(s, hostId, level)
 	if type(hostId) ~= "number" then
 		return false
 	end
 	local host = GameService.byUserId(hostId)
-	if not host or not host.S.ph.u then
-		return false, "That penthouse isn't open"
+	if not host or not host.ready then
+		return false, "They're not in this server"
 	end
-	if host ~= s then
-		local mode = host.S.set.visitors
-		local allowed = mode == "everyone"
-		if mode == "friends" then
-			local ok, res = pcall(function()
-				return s.player:IsFriendsWith(hostId)
-			end)
-			allowed = ok and res == true
-		end
-		if not allowed then
-			return false, "Only " .. (if mode == "friends" then "friends" else "the owner") .. " can visit this penthouse"
-		end
-		toast(host, "👋 " .. s.player.DisplayName .. " is visiting your penthouse!")
+	if type(level) ~= "number" then
+		level = #Config.Floors + 1
 	end
-	local cf = PenthouseService.arrivalCFrame(PlotService.plotCFrame(host.plot))
-	teleport(s, cf, { kind = "ph", level = #Config.Floors + 1, host = hostId })
-	return true
+	return visitTo(s, host, math.floor(level))
+end
+
+-- send anyone who is no longer allowed in this tower back home
+local function checkVisitors(host: Session, everyone: boolean?)
+	for _, other in pairs(sessions) do
+		if other ~= host and other.loc.host == host.player.UserId then
+			if everyone or not canVisit(other, host) then
+				GameService.goHome(other)
+				toast(other, "🚪 " .. host.player.DisplayName .. " closed their tower to visitors.")
+			end
+		end
+	end
 end
 
 A.GoHome = function(s)
@@ -1283,6 +1358,7 @@ A.Setting = function(s, key, value)
 	local set = s.S.set
 	if key == "visitors" and (value == "friends" or value == "everyone" or value == "nobody") then
 		set.visitors = value
+		task.spawn(checkVisitors, s)
 	elseif key == "fp" and type(value) == "boolean" then
 		set.fp = value
 	elseif key == "mute" and type(value) == "boolean" then
@@ -1531,9 +1607,9 @@ local function onLeave(player: Player)
 	end
 	sessions[player] = nil
 	s.ready = false
-	-- send visitors in this penthouse home
+	-- send visitors in this tower home
 	for _, other in pairs(sessions) do
-		if other.loc.kind == "ph" and other.loc.host == player.UserId then
+		if other.loc.host == player.UserId then
 			GameService.goHome(other)
 		end
 	end

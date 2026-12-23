@@ -149,3 +149,9 @@ Next steps, roughly in order:
 - **Treats**: each floor buys a Vending Machine and a Coffee Machine. Chocolate 25 coins = +10% for 2 min,
   coffee 50 coins = +20% for 3 min, they stack (+32%). Carry them on a tray (3 / 6 / 12) and Give at a desk.
 - **Breaks**: lunch shows 🍔 and a burger; short breaks show 💬. ☕ only appears for coffee you gave.
+- **Give prompts**: while carrying a treat, "Give 🍫" (F) / "Give ☕" (G) pop up right on each working worker.
+- **Office visits (view only)**: the Visit panel has 🏢 Offices and 👑 Penthouse per player, both behind the
+  owner's "Who can visit your tower" setting (friends / everyone / nobody). Visitors get a read-only copy of that
+  one floor (`snap.visit`), no bat, no prompts except the elevator (`VisitFloor`). Every action already works
+  only on the caller's own save, so nothing in the host's office can be changed. Tightening the setting or
+  leaving sends visitors home.

@@ -27,6 +27,7 @@ type DeskView = {
 	owned: boolean?,
 	anchor: Part,
 	prompt: ProximityPrompt,
+	give: { ProximityPrompt }, -- [NEW] "Give 🍫" / "Give ☕" right on the worker while you carry one
 	screen: Frame?,
 	screenText: TextLabel?,
 	screenKey: string,
@@ -61,7 +62,13 @@ export type View = {
 	bats: { Part },
 	machines: { { ghost: Model, real: Model, prompt: ProximityPrompt, owned: boolean? } },
 	onDesk: (number) -> (),
+	host: number, -- whose tower this is
+	viewOnly: boolean, -- visiting someone else's office: look, don't touch
+	getS: () -> any,
+	getX: () -> any,
 }
+
+export type Opts = { host: number, viewOnly: boolean?, getS: (() -> any)?, getX: (() -> any)? }
 
 local DCOL = {
 	wood = Color3.fromHex("9a6a45"),
@@ -228,6 +235,7 @@ local function buildRoom(v: View)
 	local rack = Build.part({ Name = "BatRack", Size = Vector3.new(0.4, 6, 9), CFrame = L(v, Layout.HALF_W - 0.5, 4.5, 0), Color = Color3.fromHex("2a2d33"),
 		Material = Enum.Material.Wood, Parent = f })
 	local rp = prompt(rack, "Bat rack", "🏏", 10)
+	rp.Enabled = not v.viewOnly
 	rp.Triggered:Connect(function()
 		v.onDesk(-2)
 	end)
@@ -241,6 +249,7 @@ local function buildRoom(v: View)
 	local kiosk = Build.part({ Name = "Payroll", Size = Vector3.new(3, 5, 1.2), CFrame = L(v, Layout.PAY.X, 2.5, Layout.PAY.Z - 0.2), Color = DCOL.dark, Parent = f })
 	Build.label(kiosk, Enum.NormalId.Front, "🧾 PAYROLL", Color3.fromHex("22c55e"))
 	local pp = prompt(kiosk, "Payroll", "🧾", 10)
+	pp.Enabled = not v.viewOnly
 	pp.Triggered:Connect(function()
 		v.onDesk(-3)
 	end)
@@ -335,7 +344,7 @@ local function buildRoom(v: View)
 	v.hrZone.CastShadow = false
 end
 
-function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> ()): View
+function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> (), opts: Opts): View
 	local folder = Instance.new("Folder")
 	folder.Name = "LocalOffice"
 	folder.Parent = workspace
@@ -354,6 +363,14 @@ function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> ()): View
 		bats = {},
 		machines = {},
 		onDesk = onDesk,
+		host = opts.host,
+		viewOnly = opts.viewOnly == true,
+		getS = opts.getS or function()
+			return Store.S
+		end,
+		getX = opts.getX or function()
+			return Store.x
+		end,
 	}
 	buildRoom(v)
 	for j = 1, Config.DESKS do
@@ -364,12 +381,25 @@ function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> ()): View
 		pr.Triggered:Connect(function()
 			v.onDesk(j)
 		end)
+		local give = {}
+		for i, tr in ipairs(Config.Treats) do
+			local gp = prompt(anchor, "Give " .. tr.emoji, tr.name, 9)
+			gp.KeyboardKeyCode = if i == 1 then Enum.KeyCode.F else Enum.KeyCode.G
+			gp.GamepadKeyCode = if i == 1 then Enum.KeyCode.ButtonX else Enum.KeyCode.ButtonY
+			gp.HoldDuration = 0
+			gp.Enabled = false
+			gp.Triggered:Connect(function()
+				task.spawn(Store.action, "GiveTreat", fi, j, i)
+			end)
+			give[i] = gp
+		end
 		local sp = Layout.seatPos(j)
 		v.desks[j] = {
 			model = m,
 			owned = nil,
 			anchor = anchor,
 			prompt = pr,
+			give = give,
 			screen = nil,
 			screenText = nil,
 			screenKey = "",
@@ -487,7 +517,7 @@ local function labelFor(d: Economy.Desk, vs: string): string
 end
 
 function Office.update(v: View, dt: number, t: number)
-	local S = Store.S
+	local S = v.getS()
 	if not S then
 		return
 	end
@@ -507,6 +537,16 @@ function Office.update(v: View, dt: number, t: number)
 		end
 		-- prompt text
 		local pr = dv.prompt
+		pr.Enabled = not v.viewOnly
+		local canTake = not v.viewOnly and d.w ~= nil and d.aw <= 0 and not d.br and d.up < Config.STRIKE
+		for i, gp in ipairs(dv.give) do
+			local have = if v.viewOnly then 0 else (Store.S.tray.n[i] or 0)
+			gp.Enabled = canTake and have > 0
+			if gp.Enabled then
+				local left = if i == 1 then d.bt else (d.ct or 0)
+				gp.ObjectText = if left > 0 then string.format("top up · %d on tray", have) else string.format("%d on tray", have)
+			end
+		end
 		if not d.o then
 			pr.ActionText = "Build desk"
 			pr.ObjectText = Format.num(Economy.deskCost(S, v.fi)) .. " 🪙"
@@ -634,6 +674,7 @@ function Office.update(v: View, dt: number, t: number)
 	-- machines: bought or still a "for sale" outline
 	for i, mv in ipairs(v.machines) do
 		local owned = bit32.btest(f.mc or 0, if i == 1 then 1 else 2)
+		mv.prompt.Enabled = not v.viewOnly
 		if mv.owned ~= owned then
 			mv.owned = owned
 			mv.real.Parent = if owned then v.folder else nil
@@ -671,7 +712,7 @@ function Office.update(v: View, dt: number, t: number)
 		if not v.hr then
 			v.hr = Worker.build(Worker.hrLook(), v.folder)
 		end
-		local pos, dir, moving = Layout.hrAt(now + (Store.x.hrPhase or 0))
+		local pos, dir, moving = Layout.hrAt(now + ((v.getX() or {}).hrPhase or 0))
 		local yaw = math.atan2(-dir.X, -dir.Z)
 		local kind = if moving then "walkclip" else "clip"
 		v.scoldT = math.max(0, v.scoldT - dt)
@@ -697,7 +738,7 @@ function Office.update(v: View, dt: number, t: number)
 	end
 
 	-- gift
-	local g = Store.x and Store.x.gift
+	local g = if v.viewOnly then nil else Store.x and Store.x.gift
 	if g and g.fi == v.fi then
 		if not v.gift then
 			local box = Build.part({ Name = "Gift", Size = Vector3.new(2.2, 2.2, 2.2), CFrame = L(v, g.x, 1.4, g.z), Color = Color3.fromHex("e84a5f"),

@@ -8,6 +8,7 @@ local Config = require(Shared.Config)
 local Format = require(Shared.Format)
 local DayCycle = require(Shared.DayCycle)
 
+local Players = game:GetService("Players")
 local Store = require(script.Parent.Parent.Store)
 local Kit = require(script.Parent.Kit)
 
@@ -198,7 +199,10 @@ function Hud.update()
 	local night = DayCycle.isNight(tm)
 	dayL.Text = string.format("Day %d · %s %s", S.day, Format.clock(DayCycle.clock(tm) / 24), if night then "🌙" else "☀️")
 	local loc = x.loc
-	if loc.kind == "floor" then
+	if loc.kind == "floor" and loc.host ~= Players.LocalPlayer.UserId then
+		floorL.Text = string.format("👀 Visiting %s · Floor %d (view only)", (Store.vx and Store.vx.name) or "a friend", loc.level)
+		floorL.TextColor3 = C.gold
+	elseif loc.kind == "floor" then
 		floorL.Text = string.format("Floor %d · %s · stress %d%%", loc.level, Config.Floors[loc.level].name, math.floor(S.fl[loc.level].st))
 		floorL.TextColor3 = if S.fl[loc.level].st >= 86 then C.bad else C.text
 	elseif loc.kind == "ph" then

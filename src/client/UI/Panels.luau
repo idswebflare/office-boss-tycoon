@@ -566,14 +566,14 @@ end
 renderers.visit = function(a)
 	local S = Store.S
 	local x = Store.x
-	open("visit", "👥 Visit a penthouse")
+	open("visit", "👥 Visit a friend")
 	local rows: { Kit.Row } = {}
 	local labels = { friends = "Friends only", everyone = "Everyone", nobody = "Nobody" }
 	local nextMode = { friends = "everyone", everyone = "nobody", nobody = "friends" }
 	table.insert(rows, {
 		key = "mine",
-		title = "Who can visit your penthouse",
-		sub = labels[S.set.visitors] or "Friends only",
+		title = "Who can visit your tower",
+		sub = (labels[S.set.visitors] or "Friends only") .. " · visitors can look around your offices and penthouse but can't touch anything",
 		order = 0,
 		buttons = { btn("Change", true, function()
 			act("Setting", "visitors", nextMode[S.set.visitors] or "friends")
@@ -599,19 +599,65 @@ renderers.visit = function(a)
 			n += 1
 			table.insert(rows, {
 				key = "p" .. p.UserId,
-				title = p.DisplayName .. "'s penthouse",
-				sub = "@" .. p.Name,
+				title = p.DisplayName .. "'s tower",
+				sub = "@" .. p.Name .. " · offices are view only",
 				order = if p.UserId == hostId then 2 else 10 + n,
 				active = p.UserId == hostId,
-				buttons = { btn("Visit", true, function()
-					act("Visit", p.UserId)
-					Panels.close()
-				end, C.blue) },
+				buttons = {
+					btn("🏢 Offices", true, function()
+						act("Visit", p.UserId, 1)
+						Panels.close()
+					end, C.blue),
+					btn("👑 Penthouse", true, function()
+						act("Visit", p.UserId)
+						Panels.close()
+					end, C.blue),
+				},
 			})
 		end
 	end
 	if n == 0 then
 		table.insert(rows, { key = "none", title = "Nobody else is in this server yet", sub = "Invite a friend: they'll get their own tower next to yours.", order = 5 })
+	end
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== [NEW] elevator while visiting someone's offices =====
+renderers.visitfloors = function()
+	local V, vx, x = Store.V, Store.vx, Store.x
+	if not V or not vx then
+		return Panels.close()
+	end
+	local name = vx.name or "Their"
+	open("visitfloors", "🛗 " .. name .. "'s elevator")
+	local rows: { Kit.Row } = {
+		{ key = "info", title = "👀 You're visiting", sub = "Look around as much as you like. Nothing here can be touched.", order = 0 },
+		{ key = "home", title = "🏠 Back to my tower", order = 1, buttons = { btn("Go", true, function()
+			act("GoHome")
+			Panels.close()
+		end, C.good) } },
+	}
+	for fi, f in ipairs(V.fl) do
+		if f.u then
+			local here = x.loc.level == fi
+			table.insert(rows, {
+				key = "f" .. fi,
+				title = string.format("Floor %d · %s", fi, Config.Floors[fi].name),
+				order = 1 + fi,
+				active = here,
+				buttons = { btn(if here then "You're here" else "Go", not here, function()
+					act("VisitFloor", fi)
+					Panels.close()
+				end, C.blue) },
+			})
+		end
+	end
+	if V.ph and V.ph.u then
+		table.insert(rows, { key = "ph", title = "👑 Penthouse", order = 20, buttons = { btn("Go", true, function()
+			act("VisitFloor", #Config.Floors + 1)
+			Panels.close()
+		end, C.blue) } })
 	end
 	Kit.rows(rows)
 	Kit.footer({})

@@ -46,6 +46,20 @@ Bat.init(function()
 	return view
 end)
 
+-- anyone's tower (for visiting)
+local function plotCFFor(userId: number): CFrame?
+	local plots = workspace:FindFirstChild("Plots")
+	if not plots then
+		return nil
+	end
+	for _, m in ipairs(plots:GetChildren()) do
+		if m:GetAttribute("OwnerUserId") == userId then
+			return Layout.plotCFrame(m:GetAttribute("PlotIndex") :: number)
+		end
+	end
+	return nil
+end
+
 -- find our own tower
 local function myPlotCF(): CFrame?
 	if plotCF then
@@ -71,6 +85,12 @@ local function onDesk(j: number)
 		return
 	end
 	local fi = view.fi
+	if view.viewOnly then
+		if j == -1 then
+			Panels.open("visitfloors")
+		end
+		return
+	end
 	if j == -1 then
 		return Panels.open("floors")
 	elseif j == -2 then
@@ -104,13 +124,32 @@ end
 local function syncView()
 	local fi = Store.floor()
 	local cf = myPlotCF()
+	local vf, vhost = Store.visitFloor()
+	local vcf = if vhost then plotCFFor(vhost) else nil
 	if fi and cf then
-		if not view or view.fi ~= fi then
+		if not view or view.fi ~= fi or view.viewOnly then
 			Office.destroy(view)
-			view = Office.build(cf, fi, onDesk)
+			view = Office.build(cf, fi, onDesk, { host = player.UserId })
 		end
 		Bat.give()
 		player.CameraMode = if Store.S.set.fp then Enum.CameraMode.LockFirstPerson else Enum.CameraMode.Classic
+	elseif vf and vhost and vcf then
+		-- [NEW] visiting a friend's office: build their floor, view only, no bat
+		if not view or view.fi ~= vf or view.host ~= vhost then
+			Office.destroy(view)
+			view = Office.build(vcf, vf, onDesk, {
+				host = vhost,
+				viewOnly = true,
+				getS = function()
+					return Store.V
+				end,
+				getX = function()
+					return Store.vx
+				end,
+			})
+		end
+		Bat.take()
+		player.CameraMode = Enum.CameraMode.Classic
 	else
 		if view then
 			Office.destroy(view)
