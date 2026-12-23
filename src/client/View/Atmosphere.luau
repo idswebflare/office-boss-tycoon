@@ -203,7 +203,8 @@ function Atmosphere.setLow(on: boolean)
 	if bloom then
 		bloom.Enabled = not on
 	end
-	Lighting.GlobalShadows = not on
+	-- shadows always stay on: without them Future lighting floods every indoor room with sunlight
+	Lighting.GlobalShadows = true
 end
 
 local acc = 0

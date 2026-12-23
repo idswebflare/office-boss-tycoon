@@ -85,6 +85,21 @@ local function L(v: View, x: number, y: number, z: number): CFrame
 	return v.lcf * CFrame.new(x * M, y, z * M)
 end
 
+-- Only touch an Instance property when the value really changes. The office updates every frame, and
+-- writing the same text/flag to dozens of prompts and labels 60 times a second is wasted work on phones.
+local written: { [Instance]: { [string]: any } } = setmetatable({}, { __mode = "k" }) :: any
+local function set(o: Instance, k: string, val: any)
+	local c = written[o]
+	if not c then
+		c = {}
+		written[o] = c
+	end
+	if c[k] ~= val then
+		c[k] = val;
+		(o :: any)[k] = val
+	end
+end
+
 local function prompt(parent: Instance, action: string, object: string?, dist: number?): ProximityPrompt
 	local p = Instance.new("ProximityPrompt")
 	p.ActionText = action
@@ -557,25 +572,26 @@ function Office.update(v: View, dt: number, t: number)
 		end
 		-- prompt text
 		local pr = dv.prompt
-		pr.Enabled = not v.viewOnly
+		set(pr, "Enabled", not v.viewOnly)
 		local canTake = not v.viewOnly and d.w ~= nil and d.aw <= 0 and not d.br and d.up < Config.STRIKE and (d.ms or 0) <= 0
 		for i, gp in ipairs(dv.give) do
 			local have = if v.viewOnly then 0 else (Store.S.tray.n[i] or 0)
-			gp.Enabled = canTake and have > 0
-			if gp.Enabled then
+			local on = canTake and have > 0
+			set(gp, "Enabled", on)
+			if on then
 				local left = if i == 1 then d.bt else (d.ct or 0)
-				gp.ObjectText = if left > 0 then string.format("top up · %d on tray", have) else string.format("%d on tray", have)
+				set(gp, "ObjectText", if left > 0 then string.format("top up · %d on tray", have) else string.format("%d on tray", have))
 			end
 		end
 		if not d.o then
-			pr.ActionText = "Build desk"
-			pr.ObjectText = Format.num(Economy.deskCost(S, v.fi)) .. " 🪙"
+			set(pr, "ActionText", "Build desk")
+			set(pr, "ObjectText", Format.num(Economy.deskCost(S, v.fi)) .. " 🪙")
 		elseif not d.w then
-			pr.ActionText = "Hire"
-			pr.ObjectText = "Empty desk"
+			set(pr, "ActionText", "Hire")
+			set(pr, "ObjectText", "Empty desk")
 		else
-			pr.ActionText = "Manage"
-			pr.ObjectText = if d.nm ~= "" then d.nm else Config.Roles[d.w].name
+			set(pr, "ActionText", "Manage")
+			set(pr, "ObjectText", if d.nm ~= "" then d.nm else Config.Roles[d.w].name)
 		end
 
 		-- worker rig lifecycle
@@ -701,13 +717,13 @@ function Office.update(v: View, dt: number, t: number)
 		dv.sipT = math.max(0, dv.sipT - dt)
 		local root = v.lcf * CFrame.new(dv.pos.X * M, 0.2, dv.pos.Z * M) * CFrame.Angles(0, dv.yaw, 0)
 		Worker.update(rig, root, kind, t + j * 1.37, dt, dv.ph, dv.stunT > 0)
-		rig.labelText.Text = labelFor(d, dv.vs)
+		set(rig.labelText, "Text", labelFor(d, dv.vs))
 	end
 
 	-- machines: bought or still a "for sale" outline
 	for i, mv in ipairs(v.machines) do
 		local owned = bit32.btest(f.mc or 0, if i == 1 then 1 else 2)
-		mv.prompt.Enabled = not v.viewOnly
+		set(mv.prompt, "Enabled", not v.viewOnly)
 		if mv.owned ~= owned then
 			mv.owned = owned
 			mv.real.Parent = if owned then v.folder else nil
@@ -715,11 +731,11 @@ function Office.update(v: View, dt: number, t: number)
 		end
 		local tr = Config.Treats[i]
 		if owned then
-			mv.prompt.ActionText = "Get " .. tr.emoji
-			mv.prompt.ObjectText = string.format("%s · %d 🪙 each", tr.machine, tr.price)
+			set(mv.prompt, "ActionText", "Get " .. tr.emoji)
+			set(mv.prompt, "ObjectText", string.format("%s · %d 🪙 each", tr.machine, tr.price))
 		else
-			mv.prompt.ActionText = "Buy " .. tr.machine
-			mv.prompt.ObjectText = Format.num(Economy.machineCost(v.fi, i)) .. " 🪙"
+			set(mv.prompt, "ActionText", "Buy " .. tr.machine)
+			set(mv.prompt, "ObjectText", Format.num(Economy.machineCost(v.fi, i)) .. " 🪙")
 		end
 	end
 
@@ -760,7 +776,7 @@ function Office.update(v: View, dt: number, t: number)
 		end
 		local root = L(v, pos.X, 0.2, pos.Z) * CFrame.Angles(0, yaw, 0)
 		Worker.update(v.hr, root, kind, t, dt, now * 9.5, false)
-		v.hr.labelText.Text = "👮 HR"
+		set(v.hr.labelText, "Text", "👮 HR")
 		v.hrZone.CFrame = root * CFrame.new(0, 0.1, -Layout.HR_SIGHT * M / 2)
 	else
 		if v.hr then
