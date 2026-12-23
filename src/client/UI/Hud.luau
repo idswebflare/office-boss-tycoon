@@ -12,6 +12,7 @@ local DayCycle = require(Shared.DayCycle)
 local Players = game:GetService("Players")
 local Store = require(script.Parent.Parent.Store)
 local Kit = require(script.Parent.Kit)
+local Sound = require(script.Parent.Parent.Sound)
 
 local C = Kit.C
 local Hud = {}
@@ -43,6 +44,7 @@ local cpsL: TextLabel
 local dayL: TextLabel
 local floorL: TextLabel
 local boostL: TextLabel
+local badge: Frame
 local missB: TextButton
 local cityState = game:GetService("ReplicatedStorage"):WaitForChild("CityState", 30)
 local otL: TextLabel
@@ -103,11 +105,51 @@ function Hud.build(openPanel: (string) -> ())
 	missB.TextSize = 15
 	missB.Visible = false
 
+	-- [CHANGED] the menu tucks away behind one button. Tap ☰ to pop the grid out to its left;
+	-- it tucks itself away again after you pick something (or tap ✕).
+	local TweenService = game:GetService("TweenService")
+	local toggle = Kit.button(gui, "☰", C.bg, nil)
+	toggle.Name = "MenuToggle"
+	toggle.AnchorPoint = Vector2.new(1, 0)
+	toggle.Position = UDim2.new(1, -12, 0, 12)
+	toggle.Size = UDim2.fromOffset(62, 62)
+	toggle.TextSize = 28
+	toggle.BackgroundTransparency = 0.15
+	do
+		local cap = Instance.new("TextLabel")
+		cap.Name = "Cap"
+		cap.BackgroundTransparency = 1
+		cap.AnchorPoint = Vector2.new(0.5, 1)
+		cap.Position = UDim2.new(0.5, 0, 1, -2)
+		cap.Size = UDim2.new(1, 0, 0, 13)
+		cap.Font = Enum.Font.GothamBold
+		cap.TextSize = 11
+		cap.TextColor3 = C.muted
+		cap.Text = "Menu"
+		cap.Parent = toggle
+		local pad = Instance.new("UIPadding")
+		pad.PaddingBottom = UDim.new(0, 14)
+		pad.Parent = toggle
+	end
+	-- little red dot when something is waiting (daily reward, mission reward)
+	badge = Instance.new("Frame")
+	badge.Name = "Badge"
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.Position = UDim2.new(1, -6, 0, 6)
+	badge.Size = UDim2.fromOffset(16, 16)
+	badge.BackgroundColor3 = Color3.fromHex("ef4444")
+	badge.Visible = false
+	badge.ZIndex = 3
+	badge.Parent = toggle
+	Kit.corner(badge, 8)
+
 	local menu = Instance.new("Frame")
 	menu.Name = "Menu"
 	menu.BackgroundTransparency = 1
 	menu.AnchorPoint = Vector2.new(1, 0)
-	menu.Position = UDim2.new(1, -12, 0, 12)
+	local OPEN_POS = UDim2.new(1, -12 - 70, 0, 12)
+	menu.Position = OPEN_POS + UDim2.fromOffset(24, 0)
+	menu.Visible = false
 	menu.Parent = gui
 	-- a grid that becomes 2 columns on short screens, so it never reaches the jump button
 	local grid = Instance.new("UIGridLayout")
@@ -128,6 +170,28 @@ function Hud.build(openPanel: (string) -> ())
 	end
 	layoutMenu()
 	Kit.Rescaled:Connect(layoutMenu)
+
+	local open = false
+	local function setMenu(on: boolean)
+		open = on
+		toggle.Text = if on then "✕" else "☰"
+		local cap = toggle:FindFirstChild("Cap") :: TextLabel?
+		if cap then
+			cap.Text = if on then "Close" else "Menu"
+		end
+		if on then
+			menu.Visible = true
+			menu.Position = OPEN_POS + UDim2.fromOffset(24, 0)
+			TweenService:Create(menu, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = OPEN_POS }):Play()
+		else
+			menu.Visible = false
+		end
+	end
+	toggle.Activated:Connect(function()
+		Sound.play("click", 1, 0.3)
+		setMenu(not open)
+	end)
+
 	for _, b in ipairs({
 		{ "💎", "Shop", "shop" },
 		{ "🧾", "Payroll", "payroll" },
@@ -139,6 +203,7 @@ function Hud.build(openPanel: (string) -> ())
 		{ "⚙️", "Settings", "settings" },
 	}) do
 		local bt = Kit.button(menu, b[1], C.bg, function()
+			setMenu(false)
 			openPanel(b[3])
 		end)
 		bt.LayoutOrder = #menu:GetChildren()
@@ -244,6 +309,7 @@ function Hud.update()
 		end
 	end
 	missB.Visible = ready
+	badge.Visible = ready or (x.daily ~= nil and x.daily.can == true)
 end
 
 return Hud

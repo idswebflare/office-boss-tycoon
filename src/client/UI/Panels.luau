@@ -565,6 +565,22 @@ renderers.penthouse = function()
 end
 
 -- ===== visiting =====
+-- [FIXED] this used to be defined further down the file than the Visit panel that uses it, so the
+-- Invite button there had no function to call and did nothing.
+local function invite()
+	local SocialService = game:GetService("SocialService")
+	local ok, can = pcall(function()
+		return SocialService:CanSendGameInviteAsync(me)
+	end)
+	if ok and can then
+		pcall(function()
+			SocialService:PromptGameInvite(me)
+		end)
+	else
+		Store.toast("Invites aren't available on this device right now", true)
+	end
+end
+
 renderers.visit = function(a)
 	local S = Store.S
 	local x = Store.x
@@ -768,20 +784,6 @@ renderers.daily = function()
 		act("ClaimDaily")
 		Panels.close()
 	end } })
-end
-
-local function invite()
-	local SocialService = game:GetService("SocialService")
-	local ok, can = pcall(function()
-		return SocialService:CanSendGameInviteAsync(me)
-	end)
-	if ok and can then
-		pcall(function()
-			SocialService:PromptGameInvite(me)
-		end)
-	else
-		Store.toast("Invites aren't available on this device right now", true)
-	end
 end
 
 -- ===== shop =====

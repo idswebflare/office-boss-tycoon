@@ -29,11 +29,14 @@ export type Shell = {
 	elevatorPrompt: ProximityPrompt,
 	liftUp: ProximityPrompt,
 	liftDown: ProximityPrompt,
+	shopPrompt: ProximityPrompt,
 	decor: Model,
 }
 
+-- [CHANGED] the suite is turned around so its big open lounge and glass wall look toward the city
+-- centre and the fountain (the mezzanine now sits on the outer side of the tower).
 function Penthouse.levelCFrame(plotCF: CFrame): CFrame
-	return Layout.levelCFrame(plotCF, #Config.Floors + 1)
+	return Layout.levelCFrame(plotCF, #Config.Floors + 1) * CFrame.Angles(0, math.pi, 0)
 end
 
 local function prompt(parent: Instance, action: string, object: string?, dist: number?): ProximityPrompt
@@ -107,6 +110,18 @@ function Penthouse.buildShell(plotCF: CFrame, parent: Instance): Shell
 			Color = Color3.fromHex("8a6644"), Material = Enum.Material.Wood, Parent = m })
 	end
 
+	-- [NEW] landing at the top of the stairs: a wide platform to step onto before the mezzanine.
+	-- It sits over the last step and spreads to the open side only, so it never hangs over the steps below.
+	do
+		local sz = Catalog.STAIR_CENTER.Z * M
+		local x0, x1 = stairX - 0.95, stairX + 3
+		local z0, z1 = sz + 2.8, EDGE + 0.4
+		Build.part({ Name = "StairLanding", Size = Vector3.new(x1 - x0, 0.6, z1 - z0), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ - 0.3, (z0 + z1) / 2),
+			Color = Color3.fromHex("8a6644"), Material = Enum.Material.Wood, Parent = m })
+		Build.part({ Name = "LandingTrim", Size = Vector3.new(x1 - x0, 0.12, 0.25), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ + 0.03, z0 + 0.12),
+			Color = Color3.fromHex("d2ab62"), Material = Enum.Material.Metal, CanCollide = false, Parent = m })
+	end
+
 	-- central lift: a glass tube with call buttons up and down
 	local lc = cf * CFrame.new(liftX, 0, Catalog.LIFT.Z * M)
 	Build.part({ Name = "LiftTube", Shape = Enum.PartType.Cylinder, Size = Vector3.new(H, 6, 6),
@@ -124,6 +139,28 @@ function Penthouse.buildShell(plotCF: CFrame, parent: Instance): Shell
 		Color = Color3.fromHex("c9a15a"), Material = Enum.Material.Metal, Reflectance = 0.2, Parent = m })
 	local elevatorPrompt = prompt(doors, "Elevator", "⬆️", 12)
 
+	-- [NEW] concierge desk by the elevator: walk up and shop for penthouse decor
+	local dcf = cf * CFrame.new(-W / 2 + 1.9, 0, -1.8)
+	Build.part({ Name = "ConciergeBase", Size = Vector3.new(2.8, 3.3, 6.4), CFrame = dcf * CFrame.new(0, 1.65, 0), Color = Color3.fromHex("1f1d1b"),
+		Material = Enum.Material.Wood, Parent = m })
+	Build.part({ Name = "ConciergeTrim", Size = Vector3.new(0.12, 0.25, 6.5), CFrame = dcf * CFrame.new(1.45, 2.6, 0), Color = Color3.fromHex("d2ab62"),
+		Material = Enum.Material.Metal, CanCollide = false, Parent = m })
+	Build.part({ Name = "ConciergeTop", Size = Vector3.new(3.2, 0.25, 6.8), CFrame = dcf * CFrame.new(0.1, 3.42, 0), Color = Color3.fromHex("f3f1ec"),
+		Material = Enum.Material.Marble, Parent = m })
+	local tablet = Build.part({ Name = "ShopTablet", Size = Vector3.new(0.15, 1.5, 2.3), CFrame = dcf * CFrame.new(0.4, 4.25, 0) * CFrame.Angles(0, 0, math.rad(-20)),
+		Color = Color3.fromHex("0b0d10"), Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
+	local tl = Build.label(tablet, Enum.NormalId.Right, "👑 DECOR\nTap to shop", Color3.fromHex("ffd84d"), Color3.fromHex("14161a"), 60)
+	tl.TextWrapped = true
+	Build.part({ Name = "TabletStand", Size = Vector3.new(0.3, 0.7, 0.3), CFrame = dcf * CFrame.new(0.2, 3.8, 0), Color = Color3.fromHex("d2ab62"),
+		Material = Enum.Material.Metal, CanCollide = false, Parent = m })
+	Build.part({ Name = "Bell", Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), CFrame = dcf * CFrame.new(0.6, 3.7, 2.2), Color = Color3.fromHex("d2ab62"),
+		Material = Enum.Material.Metal, CanCollide = false, Parent = m })
+	local wallSign = Build.part({ Name = "DecorSign", Size = Vector3.new(0.2, 1.8, 9), CFrame = cf * CFrame.new(-W / 2 + 0.6, 8.2, -1.8), Color = Color3.fromHex("14161a"),
+		Parent = m })
+	Build.label(wallSign, Enum.NormalId.Right, "👑 PENTHOUSE DECOR", Color3.fromHex("ffd84d"))
+	local shopPrompt = prompt(tablet, "Shop decor", "Concierge", 11)
+	shopPrompt.HoldDuration = 0
+
 	-- soft interior lights
 	for _, p in ipairs({ Vector3.new(-18, H - 1, -10), Vector3.new(18, H - 1, -10), Vector3.new(0, H - 1, 0), Vector3.new(0, MZ - 1.2, 18) }) do
 		local holder = Build.part({ Name = "Light", Size = Vector3.new(1, 0.2, 1), CFrame = cf * CFrame.new(p), Transparency = 1,
@@ -137,7 +174,7 @@ function Penthouse.buildShell(plotCF: CFrame, parent: Instance): Shell
 	end
 
 	local decor = Build.model("Decor", m)
-	return { model = m, cf = cf, elevatorPrompt = elevatorPrompt, liftUp = liftUp, liftDown = liftDown, decor = decor }
+	return { model = m, cf = cf, elevatorPrompt = elevatorPrompt, liftUp = liftUp, liftDown = liftDown, shopPrompt = shopPrompt, decor = decor }
 end
 
 -- ================== decor ==================
@@ -363,7 +400,7 @@ K.aqua = function(m, c, b, t, pal)
 	local fish = Build.model("Fish", m)
 	local n = if t == 3 then 2 else 7
 	for i = 1, n do
-		local col = if t == 3 then Color3.fromHex("8a9099") else Color3.fromHsv((i * 0.13) % 1, 0.8, 1)
+		local col = if t == 3 then Color3.fromHex("8a9099") else Color3.fromHSV((i * 0.13) % 1, 0.8, 1)
 		local size = if t == 3 then Vector3.new(0.6, 0.7, 2.4) else Vector3.new(0.25, 0.45, 0.6)
 		P(fish :: any, size, c * CFrame.new((i / n - 0.5) * w * 0.7, 2 + (i % 3) * hgt * 0.22, 0), col, Enum.Material.SmoothPlastic, { CanCollide = false })
 	end

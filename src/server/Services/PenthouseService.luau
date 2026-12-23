@@ -61,6 +61,17 @@ function PenthouseService.ensure(player: Player, plot: number, S: Economy.State)
 			ch:PivotTo(pad.CFrame * CFrame.new(0, 3.5, 3.5))
 		end
 	end)
+	-- [NEW] concierge desk: the owner opens the decor shop, visitors just get a friendly note
+	shell.shopPrompt.Triggered:Connect(function(who: Player)
+		if not notifyCb then
+			return
+		end
+		if who == player then
+			notifyCb(who, "panel", { name = "penthouse" })
+		else
+			notifyCb(who, "toast", { text = "👑 Only " .. player.DisplayName .. " can shop for this penthouse.", bad = false })
+		end
+	end)
 	for i, spot in ipairs(Catalog.Spots) do
 		Penthouse.buildSpot(shell, i, S.ph.e[spot.key] or 0, player.UserId)
 	end
