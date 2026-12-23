@@ -37,6 +37,7 @@ try("update 600 frames", function()
 		Office.update(v, 1 / 60, t)
 	end
 end)
+print("bins:", #v.bins, "bins enabled while carrying:", v.bins[1] and v.bins[1].Enabled, "desk1 manage enabled:", v.desks and v.desks[1] and v.desks[1].prompt.Enabled)
 print("instances in office folder:", v and v.folder and #v.folder:GetDescendants())
 try("destroy", function() Office.destroy(v) end)
 -- higher floor, view only

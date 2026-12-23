@@ -72,6 +72,8 @@ Layout.COFFEE = Vector3.new(11.32, 0, 7.05) -- coffee-bar counter along the east
 Layout.MACHINES = { Vector3.new(-11.25, 0, 3.4), Vector3.new(11.4, 0, 7.75) }
 Layout.MACHINE_FACE = { Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0) }
 Layout.COUNTER_TOP = 3.1 -- studs
+-- [NEW] bins, on your left as you face each machine: 1 = beside the vending machine, 2 = beside the coffee bar
+Layout.BINS = { Vector3.new(-11.3, 0, 4.75), Vector3.new(11.35, 0, 4.95) }
 Layout.BREAK_SPOTS = {
 	Vector3.new(7.4, 0, 6.6), Vector3.new(8.6, 0, 6.5), Vector3.new(9.8, 0, 6.6), Vector3.new(10.1, 0, 5.6),
 	Vector3.new(10.4, 0, 4.0), Vector3.new(9.0, 0, 5.3), Vector3.new(7.6, 0, 5.4), Vector3.new(9.9, 0, 3.6),

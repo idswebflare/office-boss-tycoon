@@ -63,6 +63,7 @@ export type View = {
 	giftPrompt: ProximityPrompt?,
 	bats: { Part },
 	machines: { { ghost: Model, real: Model, prompt: ProximityPrompt, owned: boolean? } },
+	bins: { ProximityPrompt },
 	onDesk: (number) -> (),
 	host: number, -- whose tower this is
 	viewOnly: boolean, -- visiting someone else's office: look, don't touch
@@ -350,6 +351,33 @@ local function buildRoom(v: View)
 		v.machines[i] = { ghost = ghost, real = real, prompt = pr, owned = nil }
 	end
 
+	-- [NEW] pedal bins beside the machines: throw away everything on your tray
+	for i, bp in ipairs(Layout.BINS) do
+		local okBin, errBin = pcall(function()
+			local base = L(v, bp.X, 0, bp.Z)
+			local up = CFrame.Angles(0, 0, math.rad(90))
+			Build.part({ Name = "BinBody", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.6, 1.5, 1.5), CFrame = base * CFrame.new(0, 1.3, 0) * up,
+				Color = Color3.fromHex("8f969d"), Material = Enum.Material.Metal, Reflectance = 0.15, Parent = f })
+			Build.part({ Name = "BinLid", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 1.6, 1.6), CFrame = base * CFrame.new(0, 2.68, 0) * up,
+				Color = Color3.fromHex("2b2f36"), Material = Enum.Material.Metal, CanCollide = false, Parent = f })
+			Build.part({ Name = "BinPedal", Size = Vector3.new(0.5, 0.12, 0.35), CFrame = base * CFrame.new(if bp.X < 0 then 0.85 else -0.85, 0.12, 0),
+				Color = Color3.fromHex("2b2f36"), CanCollide = false, Parent = f })
+			local tag = Build.part({ Name = "BinTag", Size = Vector3.new(0.05, 0.5, 0.5), CFrame = base * CFrame.new(if bp.X < 0 then 0.76 else -0.76, 1.6, 0),
+				Color = Color3.fromHex("2b2f36"), CanCollide = false, Parent = f })
+			Build.label(tag, if bp.X < 0 then Enum.NormalId.Right else Enum.NormalId.Left, "🗑", Color3.new(1, 1, 1))
+			local anchor = Build.part({ Name = "BinPrompt" .. i, Size = Vector3.new(1, 1, 1), CFrame = base * CFrame.new(0, 3, 0), Transparency = 1, CanCollide = false, Parent = f })
+			local pr = prompt(anchor, "Throw away", "", 7)
+			pr.Enabled = false
+			pr.Triggered:Connect(function()
+				task.spawn(Store.action, "EmptyTray", i)
+			end)
+			v.bins[i] = pr
+		end)
+		if not okBin then
+			warn("[office] bin:", errBin)
+		end
+	end
+
 	-- security cameras
 	for i = 1, Config.CamCount[v.fi] do
 		local c = Layout.Cams[i]
@@ -385,6 +413,7 @@ function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> (), opts: 
 		giftPrompt = nil,
 		bats = {},
 		machines = {},
+		bins = {},
 		onDesk = onDesk,
 		host = opts.host,
 		viewOnly = opts.viewOnly == true,
@@ -561,6 +590,14 @@ function Office.update(v: View, dt: number, t: number)
 		return
 	end
 	local f = S.fl[v.fi]
+	local held = if v.viewOnly then 0 else Store.S.tray.n[1] + Store.S.tray.n[2]
+	local carrying = held > 0
+	for _, bp in ipairs(v.bins) do
+		set(bp, "Enabled", carrying)
+		if carrying then
+			set(bp, "ObjectText", string.format("☕ %d · 🍫 %d", Store.S.tray.n[2], Store.S.tray.n[1]))
+		end
+	end
 	local anyBroken = false
 	for _, d in ipairs(f.d) do
 		if d.br then
@@ -576,7 +613,8 @@ function Office.update(v: View, dt: number, t: number)
 		end
 		-- prompt text
 		local pr = dv.prompt
-		set(pr, "Enabled", not v.viewOnly)
+		-- carrying treats: only the "Give" buttons show at a desk
+		set(pr, "Enabled", not v.viewOnly and not carrying)
 		local canTake = not v.viewOnly and d.w ~= nil and d.aw <= 0 and not d.br and d.up < Config.STRIKE and (d.ms or 0) <= 0
 		for i, gp in ipairs(dv.give) do
 			local have = if v.viewOnly then 0 else (Store.S.tray.n[i] or 0)

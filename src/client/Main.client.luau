@@ -132,7 +132,13 @@ local function syncView()
 			Office.destroy(view)
 			view = Office.build(cf, fi, onDesk, { host = player.UserId })
 		end
-		Bat.give()
+		-- carrying treats: your hands are full (cup, bar or tray), so the bat goes away
+		local tr = Store.S.tray
+		if tr.n[1] + tr.n[2] > 0 then
+			Bat.take()
+		else
+			Bat.give()
+		end
 		player.CameraMode = if Store.S.set.fp then Enum.CameraMode.LockFirstPerson else Enum.CameraMode.Classic
 	elseif vf and vhost and vcf then
 		-- [NEW] visiting a friend's office: build their floor, view only, no bat

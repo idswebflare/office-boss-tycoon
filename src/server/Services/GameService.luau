@@ -759,7 +759,35 @@ local function machineArg(s: Session, i: any): (number?, number?)
 	return fi, i
 end
 
--- the tray you carry, visible to everyone: one little block per treat
+-- What you carry, visible to everyone: one treat = it's in your hand (a coffee cup or a chocolate bar),
+-- two or more = a serving tray held in front of you with every cup and bar on it.
+local function treatPart(m: Model, i: number, cf: CFrame, anchor: BasePart)
+	local function piece(size: Vector3, color: Color3, at: CFrame, shape: Enum.PartType?, mat: Enum.Material?)
+		local p = Instance.new("Part")
+		p.Size = size
+		p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then
+			p.Shape = shape
+		end
+		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+		p.CFrame = at
+		p.Parent = m
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1 = p, anchor
+		w.Parent = p
+	end
+	local up = CFrame.Angles(0, 0, math.rad(90)) -- cylinder standing upright
+	if i == 2 then -- coffee: white cup, sleeve, lid
+		piece(Vector3.new(0.7, 0.45, 0.45), Color3.new(1, 1, 1), cf * CFrame.new(0, 0.35, 0) * up, Enum.PartType.Cylinder)
+		piece(Vector3.new(0.25, 0.48, 0.48), Color3.fromHex("a0703c"), cf * CFrame.new(0, 0.3, 0) * up, Enum.PartType.Cylinder)
+		piece(Vector3.new(0.08, 0.5, 0.5), Color3.fromHex("2b2b2b"), cf * CFrame.new(0, 0.73, 0) * up, Enum.PartType.Cylinder)
+	else -- chocolate bar in a red wrapper
+		piece(Vector3.new(0.55, 0.12, 0.28), Color3.fromHex("5a3220"), cf * CFrame.new(0, 0.07, 0))
+		piece(Vector3.new(0.35, 0.14, 0.3), Color3.fromHex("d62828"), cf * CFrame.new(0.12, 0.08, 0))
+	end
+end
+
 local function trayVisual(s: Session)
 	local ch = s.player.Character
 	if not ch then
@@ -770,43 +798,86 @@ local function trayVisual(s: Session)
 		old:Destroy()
 	end
 	local T = s.S.tray
-	if T.n[1] + T.n[2] <= 0 then
-		return
-	end
-	local arm = (ch:FindFirstChild("LeftHand") or ch:FindFirstChild("Left Arm")) :: BasePart?
-	if not arm then
+	local total = T.n[1] + T.n[2]
+	if total <= 0 then
 		return
 	end
 	local m = Instance.new("Model")
 	m.Name = "SnackTray"
-	local tray = Instance.new("Part")
-	tray.Name = "Tray"
-	tray.Size = Vector3.new(2.2, 0.15, 1.5)
-	tray.Color = Color3.fromHex("b9c0c8")
-	tray.Material = Enum.Material.Metal
-	tray.CanCollide, tray.CanQuery, tray.Massless = false, false, true
-	tray.CFrame = arm.CFrame * CFrame.new(0, -arm.Size.Y / 2, -0.9)
-	tray.Parent = m
-	local w = Instance.new("WeldConstraint")
-	w.Part0, w.Part1 = tray, arm
-	w.Parent = tray
-	local k = 0
-	for i = 1, 2 do
-		for _ = 1, T.n[i] do
-			local b = Instance.new("Part")
-			b.Size = if i == 1 then Vector3.new(0.5, 0.15, 0.25) else Vector3.new(0.3, 0.4, 0.3)
-			b.Color = if i == 1 then Color3.fromHex("5a3220") else Color3.new(1, 1, 1)
-			b.CanCollide, b.CanQuery, b.Massless = false, false, true
-			local col, row = k % 4, k // 4
-			b.CFrame = tray.CFrame * CFrame.new(-0.8 + col * 0.53, 0.08 + b.Size.Y / 2, -0.5 + row * 0.5)
-			b.Parent = m
-			local bw = Instance.new("WeldConstraint")
-			bw.Part0, bw.Part1 = b, tray
-			bw.Parent = b
-			k += 1
+	if total == 1 then
+		-- a single treat sits in your right hand
+		local hand = (ch:FindFirstChild("RightHand") or ch:FindFirstChild("Right Arm")) :: BasePart?
+		if not hand then
+			return
+		end
+		local i = if T.n[2] > 0 then 2 else 1
+		local cf = hand.CFrame * CFrame.new(0, -hand.Size.Y / 2 - 0.1, -0.15)
+		treatPart(m, i, CFrame.new(cf.Position) * (hand.CFrame - hand.CFrame.Position), hand)
+	else
+		-- a tray in front of your chest
+		local root = ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then
+			return
+		end
+		local tray = Instance.new("Part")
+		tray.Name = "Tray"
+		tray.Size = Vector3.new(2.4, 0.12, 1.7)
+		tray.Color = Color3.fromHex("c3c9d0")
+		tray.Material = Enum.Material.Metal
+		tray.CanCollide, tray.CanQuery, tray.CanTouch, tray.Massless = false, false, false, true
+		tray.CFrame = root.CFrame * CFrame.new(0, 0.35, -1.45)
+		tray.Parent = m
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1 = tray, root
+		w.Parent = tray
+		local rim = Instance.new("Part")
+		rim.Size = Vector3.new(2.5, 0.2, 1.8)
+		rim.Color = Color3.fromHex("9aa1a8")
+		rim.Material = Enum.Material.Metal
+		rim.Transparency = 0.6
+		rim.CanCollide, rim.CanQuery, rim.CanTouch, rim.Massless = false, false, false, true
+		rim.CFrame = tray.CFrame * CFrame.new(0, 0.05, 0)
+		rim.Parent = m
+		local rw = Instance.new("WeldConstraint")
+		rw.Part0, rw.Part1 = rim, tray
+		rw.Parent = rim
+		-- up to 12 treats in a 4 x 3 grid: coffees first, then chocolate
+		local k = 0
+		for i = 2, 1, -1 do
+			for _ = 1, T.n[i] do
+				local col, row = k % 4, k // 4
+				treatPart(m, i, tray.CFrame * CFrame.new(-0.85 + col * 0.57, 0.06, -0.55 + row * 0.55), tray)
+				k += 1
+			end
 		end
 	end
 	m.Parent = ch
+end
+
+-- [NEW] bins next to the machines: throw away everything on your tray
+local function nearBin(s: Session, fi: number, i: number): boolean
+	local root = hrp(s.player)
+	if not root then
+		return false
+	end
+	local lcf = Layout.levelCFrame(PlotService.plotCFrame(s.plot), fi)
+	local b = Layout.BINS[i]
+	return (root.Position - Layout.toWorld(lcf, b.X, 3, b.Z)).Magnitude <= 14
+end
+
+A.EmptyTray = function(s, i)
+	local fi = onOwnFloor(s)
+	if not fi or type(i) ~= "number" or not Layout.BINS[i] or not nearBin(s, fi, i) then
+		return false
+	end
+	local T = s.S.tray
+	if T.n[1] + T.n[2] <= 0 then
+		return false
+	end
+	T.n[1], T.n[2] = 0, 0
+	trayVisual(s)
+	notify(s, "sfx", "pop")
+	return true, "🗑️ Tray emptied"
 end
 
 A.BuyMachine = function(s, i)
