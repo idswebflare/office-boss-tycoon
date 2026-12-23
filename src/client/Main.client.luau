@@ -16,6 +16,7 @@ local Store = require(script.Parent.Store)
 local Sound = require(script.Parent.Sound)
 local Bat = require(script.Parent.Bat)
 local Office = require(script.Parent.View.Office)
+local Held = require(script.Parent.View.Held)
 local Fx = require(script.Parent.View.Fx)
 local Atmosphere = require(script.Parent.View.Atmosphere)
 local Guide = require(script.Parent.View.Guide)
@@ -269,6 +270,7 @@ RunService.RenderStepped:Connect(function(dt)
 		Atmosphere.setLow(wantLow)
 	end
 	Atmosphere.update(dt, DayCycle.clock(tm))
+	Held.update(dt)
 end)
 
 -- welcome

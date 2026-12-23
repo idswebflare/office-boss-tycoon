@@ -230,7 +230,7 @@ local function newInstance(cls, name)
 	local self = { ClassName = cls, Name = name or cls, __children = {}, __attrs = {}, __props = {}, __sigs = {}, __t = "Instance" }
 	if cls == "Part" or cls == "MeshPart" or cls == "WedgePart" or cls == "SpawnLocation" or cls == "Seat" then
 		self.__props.Size = V3.new(4,1,2); self.__props.CFrame = CF.new(); self.__props.Transparency = 0
-		self.__props.Color = C3.new(0.6,0.6,0.6); self.__props.Anchored = false; self.__props.CanCollide = true
+		self.__props.Color = C3.new(0.6,0.6,0.6); self.__props.Anchored = false; self.__props.CanCollide = true; self.__props.AssemblyLinearVelocity = V3.new(0,0,0)
 	end
 	return setmetatable(self, Inst)
 end

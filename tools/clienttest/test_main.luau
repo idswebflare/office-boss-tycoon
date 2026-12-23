@@ -62,4 +62,14 @@ end)
 local office
 for _, d in ipairs(workspace:GetDescendants()) do if d.Name:find("Desk") then office = true break end end
 print("office desks exist in workspace:", office == true, "workspace parts:", #workspace:GetDescendants())
+try("carry tray in first person", function()
+	head.CFrame = hrp.CFrame * CFrame.new(0, 1.5, 0)
+	workspace.CurrentCamera.CFrame = head.CFrame
+	for _, n in ipairs({ { 0, 1 }, { 2, 1 }, { 1, 0 }, { 0, 0 } }) do
+		S.tray.n = n
+		State.OnClientEvent:Fire(snap({ kind = "floor", level = 1, host = 777 }, false)); frames(10)
+		local hv = workspace.CurrentCamera:FindFirstChild("HeldView")
+		print("   tray", n[1], n[2], "-> held view parts:", hv and #hv:GetChildren() or 0)
+	end
+end)
 for _, e in ipairs(_M.errors) do print("  async:", e) end
