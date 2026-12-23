@@ -196,7 +196,7 @@ local function payStep(s: Session, dt: number)
 		})
 	end
 	if ns > 0 then
-		toast(s, string.format("🪧 %d worker%s went on strike (%d days unpaid)! Open Payroll.", ns, if ns > 1 then "s" else "", Config.STRIKE), true)
+		toast(s, string.format("📢 %d worker%s went on strike (%d days unpaid)! Open Payroll.", ns, if ns > 1 then "s" else "", Config.STRIKE), true)
 	end
 	if S.hr then
 		if S.hr.up >= Config.QUIT and Config.HR_CAN_QUIT then
@@ -521,7 +521,7 @@ local function busted(s: Session, fi: number, slack: boolean)
 	if by == 2 then
 		notify(s, "scold")
 	end
-	toast(s, (if by == 1 then "📹 Caught on camera! Small fine: -" else "👮 HR saw that! Small fine: -") .. Format.num(fine) .. " 🪙 (bonking slackers is allowed)", true)
+	toast(s, (if by == 1 then "📹 Caught on camera! Small fine: -" else "👮 HR saw that! Small fine: -") .. Format.num(fine) .. " 💰 (bonking slackers is allowed)", true)
 end
 
 local function bonk(s: Session, fi: number, j: number)
@@ -617,8 +617,8 @@ BonkEv.OnServerEvent:Connect(function(player: Player, j: any)
 		return
 	end
 	if d.up >= Config.STRIKE then
-		toast(s, "🪧 On strike! Bonking does nothing. Open Payroll to pay them.", true)
-		notify(s, "float", { fi = fi, j = j, text = "🪧 Pay us!", color = "ff8a95" })
+		toast(s, "📢 On strike! Bonking does nothing. Open Payroll to pay them.", true)
+		notify(s, "float", { fi = fi, j = j, text = "📢 Pay us!", color = "ff8a95" })
 		return
 	end
 	bonk(s, fi, j)
@@ -677,13 +677,13 @@ A.BuildDesk = function(s, fi, j)
 	end
 	local c = Economy.deskCost(s.S, f)
 	if not spend(s, c) then
-		return false, "Need " .. Format.num(c) .. " 🪙 to build this desk"
+		return false, "Need " .. Format.num(c) .. " 💰 to build this desk"
 	end
 	d.o = true
 	d.pp = c
 	notify(s, "sfx", "build")
 	mission(s, "desk", 1)
-	return true, "Desk built 🪑"
+	return true, "Desk built 🖥️"
 end
 
 A.Hire = function(s, fi, j, role)
@@ -737,7 +737,7 @@ A.SellDesk = function(s, fi, j)
 	d.fx = 0
 	d.ft = 0
 	notify(s, "sfx", "cash")
-	return true, "🪑 Desk sold: +" .. Format.num(r) .. " 🪙"
+	return true, "🖥️ Desk sold: +" .. Format.num(r) .. " 💰"
 end
 
 -- ===== [NEW] machines, tray and treats =====
@@ -939,7 +939,7 @@ A.FixIT = function(s, fi, j)
 	end
 	local c = Economy.itCallout(f)
 	if not spend(s, c) then
-		return false, "IT callout costs " .. Format.num(c) .. " 🪙"
+		return false, "IT callout costs " .. Format.num(c) .. " 💰"
 	end
 	d.br = false
 	d.fx = 0
@@ -969,7 +969,7 @@ A.PayOne = function(s, fi, j)
 	local c = payDesk(s, f, d)
 	if c > 0 then
 		notify(s, "sfx", "cash")
-		return true, "Paid " .. Format.num(c) .. " 🪙 ✅"
+		return true, "Paid " .. Format.num(c) .. " 💰 ✅"
 	end
 	return false, "Not enough coins"
 end
@@ -1010,7 +1010,7 @@ A.PayAll = function(s, only)
 	end
 	if n > 0 then
 		notify(s, "sfx", "cash")
-		return true, string.format("Paid %d for %s 🪙 ✅", n, Format.num(sum))
+		return true, string.format("Paid %d for %s 💰 ✅", n, Format.num(sum))
 	end
 	return false, "Nothing paid (no one owed, or not enough coins)"
 end
@@ -1026,7 +1026,7 @@ A.PayHR = function(s)
 	end
 	S.hr.up = 0
 	S.hr.sk = false
-	return true, "Paid HR " .. Format.num(c) .. " 🪙 ✅"
+	return true, "Paid HR " .. Format.num(c) .. " 💰 ✅"
 end
 
 A.HireHR = function(s)
@@ -1287,7 +1287,7 @@ A.ClaimMission = function(s, k)
 	local v = Economy.missionReward(idx, s.cps)
 	s.S.coins += v
 	notify(s, "sfx", "cash")
-	return true, "🎯 Mission reward: +" .. Format.num(v) .. " 🪙"
+	return true, "🎯 Mission reward: +" .. Format.num(v) .. " 💰"
 end
 
 A.GoHome = function(s)
@@ -1317,7 +1317,7 @@ A.Gift = function(s)
 	local function cash(): (boolean, string)
 		local v = math.max(100, s.cps * 120)
 		S.coins += v
-		return true, "💰 Cash bundle! +" .. Format.num(v) .. " 🪙 (2 min of income)"
+		return true, "💰 Cash bundle! +" .. Format.num(v) .. " 💰 (2 min of income)"
 	end
 	if r < 40 then
 		f.st = 0
@@ -1339,13 +1339,13 @@ A.Gift = function(s)
 			x.o = true
 			x.pp = 0
 			resetWorker(x, "analyst")
-			return true, "🪑 Free desk + analyst!"
+			return true, "🖥️ Free desk + analyst!"
 		end
 	end
 	for _, x in ipairs(f.d) do
 		if x.o and not x.w and not x.br then
 			resetWorker(x, "analyst")
-			return true, "🪑 Free analyst!"
+			return true, "🖥️ Free analyst!"
 		end
 	end
 	return cash()
@@ -1390,7 +1390,7 @@ A.ClaimDaily = function(s)
 		extra = " + ⚡ Overtime!"
 	end
 	notify(s, "sfx", "gift")
-	return true, string.format("🎁 Day %d reward: +%s 🪙%s (%d-day streak 🔥)", day, Format.num(v), extra, streak)
+	return true, string.format("🎁 Day %d reward: +%s 💰%s (%d-day streak 🔥)", day, Format.num(v), extra, streak)
 end
 
 A.Setting = function(s, key, value)
@@ -1444,7 +1444,7 @@ local function grantProduct(s: Session, key: string): string
 			S.best = S.coins
 		end
 		notify(s, "sfx", "cash")
-		return "💰 +" .. Format.num(v) .. " 🪙 added!"
+		return "💰 +" .. Format.num(v) .. " 💰 added!"
 	elseif key == "Overtime" then
 		S.ot = math.min(S.ot + Config.OVERTIME_PRODUCT, Config.OVERTIME_MAX)
 		return string.format("⚡ Overtime Rush! x2 output for %d minutes", math.ceil(S.ot / 60))
@@ -1452,7 +1452,7 @@ local function grantProduct(s: Session, key: string): string
 		for i, f in ipairs(S.fl) do
 			if not f.u then
 				unlockFloor(s, i)
-				return string.format("🛗 Floor %d unlocked: %s!", i, Config.Floors[i].name)
+				return string.format("⬆️ Floor %d unlocked: %s!", i, Config.Floors[i].name)
 			end
 		end
 		if not S.ph.u then
@@ -1462,7 +1462,7 @@ local function grantProduct(s: Session, key: string): string
 		-- everything is unlocked already: give a big coin pack instead
 		local v = math.max(Config.ProductCoins.CoinsLarge.min, s.cps * Config.ProductCoins.CoinsLarge.seconds)
 		S.coins += v
-		return "🏦 Everything is unlocked, so here's " .. Format.num(v) .. " 🪙 instead!"
+		return "🏦 Everything is unlocked, so here's " .. Format.num(v) .. " 💰 instead!"
 	end
 	return "Thanks!"
 end
@@ -1550,7 +1550,7 @@ local function catchUp(s: Session)
 	s.silent = false
 	local gained = s.S.coins - c0
 	if gained > 1 then
-		toast(s, "While you were away: +" .. Format.num(gained) .. " 🪙")
+		toast(s, "While you were away: +" .. Format.num(gained) .. " 💰")
 	end
 end
 
@@ -1886,7 +1886,7 @@ function GameService.start()
 							end
 						end
 					end
-					PlotService.setStats(s.plot, string.format("%s'S EMPIRE\n%d/%d floors  ·  %d staff\n+%s 🪙/s%s",
+					PlotService.setStats(s.plot, string.format("%s'S EMPIRE\n%d/%d floors  ·  %d staff\n+%s 💰/s%s",
 						string.upper(s.player.DisplayName), floors, #Config.Floors, staff, Format.num(s.cps), if s.S.ph.u then "\n👑 Penthouse open" else ""))
 				end
 			end

@@ -64,7 +64,7 @@ function Hud.build(openPanel: (string) -> ())
 	lay.Padding = UDim.new(0, 2)
 	lay.SortOrder = Enum.SortOrder.LayoutOrder
 	lay.Parent = card
-	coinsL = Kit.text(card, "🪙 0", 26, C.gold, true)
+	coinsL = Kit.text(card, "💰 0", 26, C.gold, true)
 	-- tapping your coins opens the shop
 	local tap = Instance.new("TextButton")
 	tap.Name = "OpenShop"
@@ -132,7 +132,7 @@ function Hud.build(openPanel: (string) -> ())
 		{ "💎", "Shop", "shop" },
 		{ "🧾", "Payroll", "payroll" },
 		{ "💵", "Upgrades", "upgrades" },
-		{ "🛗", "Floors", "floors" },
+		{ "🏢", "Floors", "floors" },
 		{ "👑", "Penthouse", "penthouse" },
 		{ "🎯", "Missions", "missions" },
 		{ "🏆", "Ranks", "ranks" },
@@ -205,7 +205,7 @@ function Hud.update()
 	if not S or not x then
 		return
 	end
-	coinsL.Text = "🪙 " .. Format.num(Store.coins())
+	coinsL.Text = "💰 " .. Format.num(Store.coins())
 	cpsL.Text = "+" .. Format.num(x.cps or 0) .. "/s" .. (if x.passes and x.passes.double then "  💎x2" else "")
 		.. (if (x.friends or 0) > 0 then string.format("  👥+%d%%", math.floor(x.friends * Config.FRIEND_BONUS * 100)) else "")
 	dailyB.Visible = x.daily ~= nil and x.daily.can == true
@@ -223,7 +223,7 @@ function Hud.update()
 		floorL.Text = "👑 Penthouse"
 		floorL.TextColor3 = C.gold
 	else
-		floorL.Text = "👉 Follow the gold arrows to the 🛗 elevator"
+		floorL.Text = "👉 Follow the gold arrows to the ⬆️ elevator"
 		floorL.TextColor3 = C.gold
 	end
 	otL.Text = if S.ot > 0 then string.format("⚡ Overtime x2 · %ds", math.ceil(S.ot)) else ""

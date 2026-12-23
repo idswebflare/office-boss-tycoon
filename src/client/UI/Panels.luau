@@ -90,17 +90,17 @@ renderers.machine = function(a)
 		table.insert(rows, {
 			key = "buy",
 			title = "Buy a " .. tr.machine .. " for Floor " .. fi,
-			sub = string.format("Then grab %s for %d 🪙 each and give them to workers: +%d%% output for %d min.", tr.emoji, tr.price,
+			sub = string.format("Then grab %s for %d 💰 each and give them to workers: +%d%% output for %d min.", tr.emoji, tr.price,
 				math.floor((tr.m - 1) * 100 + 0.5), tr.t // 60),
 			order = 1,
-			buttons = { btn(fmt(c) .. " 🪙", S.coins >= c, function()
+			buttons = { btn(fmt(c) .. " 💰", S.coins >= c, function()
 				buy(c, "BuyMachine", i)
 			end) },
 		})
 	else
 		table.insert(rows, {
 			key = "take",
-			title = string.format("%s %s · %d 🪙 each", tr.emoji, tr.name, tr.price),
+			title = string.format("%s %s · %d 💰 each", tr.emoji, tr.name, tr.price),
 			sub = string.format("Your tray: %d/%d (🍫 %d · ☕ %d). Walk to a worker and tap Give.", onTray, size, S.tray.n[1], S.tray.n[2]),
 			order = 1,
 			buttons = {
@@ -119,7 +119,7 @@ renderers.machine = function(a)
 		title = "🍽️ Tray: carries " .. size,
 		sub = if tc then "Upgrade to carry " .. Config.Trays[S.tray.lv + 1] .. " treats at once (for every floor)." else "Biggest tray already!",
 		order = 2,
-		buttons = { btn(if tc then fmt(tc) .. " 🪙" else "Max", tc ~= nil and S.coins >= (tc or 0), function()
+		buttons = { btn(if tc then fmt(tc) .. " 💰" else "Max", tc ~= nil and S.coins >= (tc or 0), function()
 			if tc then
 				buy(tc, "UpgradeTray", i)
 			end
@@ -137,7 +137,7 @@ renderers.hire = function(a)
 	if not d.o or d.w then
 		return Panels.close()
 	end
-	open("hire" .. fi .. ":" .. j, "🪑 Hire for this desk")
+	open("hire" .. fi .. ":" .. j, "🖥️ Hire for this desk")
 	local rows: { Kit.Row } = {}
 	for i, key in ipairs(Config.RoleOrder) do
 		local role = Config.Roles[key]
@@ -152,7 +152,7 @@ renderers.hire = function(a)
 			title = role.name,
 			sub = sub,
 			order = i,
-			buttons = { btn(if full then "Full" elseif cost == 0 then "FREE" else fmt(cost) .. " 🪙", not full and S.coins >= cost, function()
+			buttons = { btn(if full then "Full" elseif cost == 0 then "FREE" else fmt(cost) .. " 💰", not full and S.coins >= cost, function()
 				buy(cost, "Hire", fi, j, key)
 				Panels.close()
 			end) },
@@ -165,7 +165,7 @@ renderers.hire = function(a)
 			title = "Sell this desk",
 			sub = "You get back what you paid. You can build it again later.",
 			order = 99,
-			buttons = { btn("+" .. fmt(refund) .. " 🪙", true, function()
+			buttons = { btn("+" .. fmt(refund) .. " 💰", true, function()
 				act("SellDesk", fi, j)
 				Panels.close()
 			end, C.off) },
@@ -189,7 +189,7 @@ renderers.worker = function(a)
 	if (d.ms or 0) > 0 then
 		status = "🏃 Ran off into the city! Catch them by the fountain, or they'll be back in a few minutes"
 	elseif d.up >= Config.STRIKE then
-		status = "🪧 On strike"
+		status = "📢 On strike"
 	elseif d.br then
 		status = "💥 PC crashed"
 	elseif d.aw > 0 then
@@ -210,7 +210,7 @@ renderers.worker = function(a)
 		{
 			key = "pay",
 			title = "🧾 Wages owed",
-			sub = string.format("%s 🪙 · %.1f days unpaid (strike at %d, quit at %d)", fmt(owed), d.up, Config.STRIKE, Config.QUIT),
+			sub = string.format("%s 💰 · %.1f days unpaid (strike at %d, quit at %d)", fmt(owed), d.up, Config.STRIKE, Config.QUIT),
 			order = 2,
 			buttons = { btn("Pay " .. fmt(owed), d.up > 0 and S.coins >= owed, function()
 				act("PayOne", fi, j)
@@ -236,8 +236,8 @@ renderers.worker = function(a)
 		title = "🏷️ Name tag",
 		sub = "Give them a name (max 14 characters).",
 		order = 10,
-		buttons = { btn(fmt(nc) .. " 🪙", S.coins >= nc, function()
-			Kit.ask("Name this worker (max 14 characters). Costs " .. fmt(nc) .. " 🪙.", "Save name", function(v)
+		buttons = { btn(fmt(nc) .. " 💰", S.coins >= nc, function()
+			Kit.ask("Name this worker (max 14 characters). Costs " .. fmt(nc) .. " 💰.", "Save name", function(v)
 				if v and v ~= "" then
 					act("Name", fi, j, v)
 				end
@@ -251,7 +251,7 @@ renderers.worker = function(a)
 			title = "🛠️ Remote IT fix",
 			sub = "Or hit the PC 3 times with your bat for free.",
 			order = 11,
-			buttons = { btn(fmt(c) .. " 🪙", S.coins >= c, function()
+			buttons = { btn(fmt(c) .. " 💰", S.coins >= c, function()
 				act("FixIT", fi, j)
 			end, C.blue) },
 		})
@@ -286,7 +286,7 @@ renderers.payroll = function()
 	local rows: { Kit.Row } = {}
 	table.insert(rows, {
 		key = "sum",
-		title = "Daily wage bill: " .. fmt(Economy.dailyBill(S)) .. " 🪙",
+		title = "Daily wage bill: " .. fmt(Economy.dailyBill(S)) .. " 💰",
 		sub = string.format("Workers strike after %d unpaid days and quit after %d. A day lasts %ds.", Config.STRIKE, Config.QUIT, Config.DAY),
 		order = 1,
 	})
@@ -314,7 +314,7 @@ renderers.payroll = function()
 			title = "👮 Hire HR",
 			sub = "Auto-pays everyone on time. Careful: HR fines you if they see you bonking.",
 			order = 2,
-			buttons = { btn(fmt(Config.HR_COST) .. " 🪙", S.coins >= Config.HR_COST, function()
+			buttons = { btn(fmt(Config.HR_COST) .. " 💰", S.coins >= Config.HR_COST, function()
 				buy(Config.HR_COST, "HireHR")
 			end) },
 		})
@@ -339,7 +339,7 @@ renderers.payroll = function()
 		table.insert(rows, {
 			key = "f" .. fi,
 			title = string.format("Floor %d · %s", fi, Config.Floors[fi].name),
-			sub = string.format("%d worker%s · owed %s 🪙%s", n, if n == 1 then "" else "s", fmt(owed), if strike > 0 then " · 🪧 " .. strike .. " on strike" else ""),
+			sub = string.format("%d worker%s · owed %s 💰%s", n, if n == 1 then "" else "s", fmt(owed), if strike > 0 then " · 📢 " .. strike .. " on strike" else ""),
 			order = 10 + fi,
 			active = strike > 0,
 			buttons = { btn("Pay floor", owed > 0, function()
@@ -370,7 +370,7 @@ local function upgrades(onlyBats: boolean)
 		if i <= S.sal then
 			b = btn(if i == S.sal then "Current" else "Owned", false, function() end)
 		elseif i == S.sal + 1 then
-			b = btn(fmt(t.cost) .. " 🪙", S.coins >= t.cost, function()
+			b = btn(fmt(t.cost) .. " 💰", S.coins >= t.cost, function()
 				buy(t.cost, "BuySalary", i)
 			end)
 		else
@@ -393,7 +393,7 @@ local function upgrades(onlyBats: boolean)
 				act("EquipBat", i)
 			end, C.blue)
 		elseif i == S.bat + 1 then
-			spec = btn(fmt(b.cost) .. " 🪙", S.coins >= b.cost, function()
+			spec = btn(fmt(b.cost) .. " 💰", S.coins >= b.cost, function()
 				buy(b.cost, "BuyBat", i)
 			end)
 		else
@@ -422,7 +422,7 @@ end
 renderers.floors = function()
 	local S = Store.S
 	local x = Store.x
-	open("floors", "🛗 Elevator")
+	open("floors", "⬆️ Elevator")
 	local rows: { Kit.Row } = {}
 	local here = x.loc
 	local visiting = here.host ~= me.UserId
@@ -445,7 +445,7 @@ renderers.floors = function()
 		buttons = { if S.ph.u then btn(if not visiting and here.level == phLevel then "You are here" else "Go", visiting or here.level ~= phLevel, function()
 			act("Elevator", phLevel)
 			Panels.close()
-		end, C.blue) elseif phOk then btn(fmt(Config.PH_COST) .. " 🪙", S.coins >= Config.PH_COST, function()
+		end, C.blue) elseif phOk then btn(fmt(Config.PH_COST) .. " 💰", S.coins >= Config.PH_COST, function()
 			buy(Config.PH_COST, "UnlockPH")
 			Panels.close()
 		end) else btn("🔒 Locked", false, function() end) },
@@ -462,7 +462,7 @@ renderers.floors = function()
 				Panels.close()
 			end, C.blue)
 		elseif fi == 1 or S.fl[fi - 1].u then
-			b = btn(fmt(fl.cost) .. " 🪙", S.coins >= fl.cost, function()
+			b = btn(fmt(fl.cost) .. " 💰", S.coins >= fl.cost, function()
 				buy(fl.cost, "UnlockFloor", fi)
 				Panels.close()
 			end)
@@ -502,7 +502,7 @@ renderers.penthouse = function()
 	open("penthouse", "👑 Penthouse decor")
 	local rows: { Kit.Row } = {}
 	if not S.ph.u then
-		table.insert(rows, { key = "locked", title = "Penthouse locked", sub = "Own Floor 10, then unlock the penthouse in the elevator (" .. fmt(Config.PH_COST) .. " 🪙).", order = 1 })
+		table.insert(rows, { key = "locked", title = "Penthouse locked", sub = "Own Floor 10, then unlock the penthouse in the elevator (" .. fmt(Config.PH_COST) .. " 💰).", order = 1 })
 		Kit.rows(rows)
 		Kit.footer({ { text = "👥 Visit friends", enabled = true, color = C.blue, onClick = function()
 			Panels.open("visit")
@@ -544,7 +544,7 @@ renderers.penthouse = function()
 					act("BuyDecor", spot.key, t)
 				end, C.blue)
 			else
-				b = btn(fmt(item.cost) .. " 🪙", S.coins >= item.cost, function()
+				b = btn(fmt(item.cost) .. " 💰", S.coins >= item.cost, function()
 					buy(item.cost, "BuyDecor", spot.key, t)
 				end)
 			end
@@ -632,7 +632,7 @@ renderers.visitfloors = function()
 		return Panels.close()
 	end
 	local name = vx.name or "Their"
-	open("visitfloors", "🛗 " .. name .. "'s elevator")
+	open("visitfloors", "⬆️ " .. name .. "'s elevator")
 	local rows: { Kit.Row } = {
 		{ key = "info", title = "👀 You're visiting", sub = "Look around as much as you like. Nothing here can be touched.", order = 0 },
 		{ key = "home", title = "🏠 Back to my tower", order = 1, buttons = { btn("Go", true, function()
@@ -681,7 +681,7 @@ renderers.missions = function()
 			table.insert(rows, {
 				key = "m" .. k,
 				title = (if claimed then "✅ " elseif done then "🎉 " else "🎯 ") .. Economy.missionText(idx),
-				sub = string.format("%d / %d · reward %s 🪙", p, m.n, fmt(reward)),
+				sub = string.format("%d / %d · reward %s 💰", p, m.n, fmt(reward)),
 				order = k,
 				active = done and not claimed,
 				buttons = { btn(if claimed then "Claimed" elseif done then "Claim" else string.format("%d/%d", p, m.n), done and not claimed, function()
@@ -693,7 +693,7 @@ renderers.missions = function()
 	table.insert(rows, {
 		key = "city",
 		title = "⛲ City events",
-		sub = string.format("Fountain: stand on the gold ring to donate 1 🪙 every %ds. At %d, everyone gets x%d income for %d min + a coin shower. 🏃 Runaway interns appear every few minutes: catch one for a reward!",
+		sub = string.format("Fountain: stand on the gold ring to donate 1 💰 every %ds. At %d, everyone gets x%d income for %d min + a coin shower. 🏃 Runaway interns appear every few minutes: catch one for a reward!",
 			Config.Fountain.every, Config.Fountain.goal, Config.Fountain.boost, Config.Fountain.boostTime // 60),
 		order = 10,
 	})
@@ -722,13 +722,13 @@ renderers.ranks = function()
 		end)
 	end
 	local rows: { Kit.Row } = {
-		{ key = "you", title = "You", sub = string.format("Best money: %s 🪙 · Floor 10: %s", fmt(S.best), if S.f10 then Format.time(S.f10) else "not yet"), order = 0 },
+		{ key = "you", title = "You", sub = string.format("Best money: %s 💰 · Floor 10: %s", fmt(S.best), if S.f10 then Format.time(S.f10) else "not yet"), order = 0 },
 		{ key = "hm", title = "Richest bosses", header = true, order = 1 },
 		{ key = "hf", title = "Fastest to Floor 10", header = true, order = 100 },
 	}
 	local rc = ranksCache or { money = {}, f10 = {} }
 	for i, r in ipairs(rc.money) do
-		table.insert(rows, { key = "m" .. i, title = string.format("%d. %s", i, r.name), sub = fmt(r.value) .. " 🪙", order = 1 + i, active = r.userId == me.UserId })
+		table.insert(rows, { key = "m" .. i, title = string.format("%d. %s", i, r.name), sub = fmt(r.value) .. " 💰", order = 1 + i, active = r.userId == me.UserId })
 	end
 	for i, r in ipairs(rc.f10) do
 		table.insert(rows, { key = "t" .. i, title = string.format("%d. %s", i, r.name), sub = Format.time(r.value), order = 100 + i, active = r.userId == me.UserId })
@@ -758,7 +758,7 @@ renderers.daily = function()
 		table.insert(rows, {
 			key = "d" .. i,
 			title = string.format("Day %d%s", i, if i == #Config.Daily then "  ⭐ JACKPOT" else ""),
-			sub = "+" .. fmt(amount) .. " 🪙" .. (if r.overtime then string.format(" + ⚡ %d min Overtime x2", r.overtime // 60) else ""),
+			sub = "+" .. fmt(amount) .. " 💰" .. (if r.overtime then string.format(" + ⚡ %d min Overtime x2", r.overtime // 60) else ""),
 			order = i,
 			active = isNext and d.can,
 		})

@@ -122,7 +122,7 @@ local function refreshSign()
 		s.TextColor3 = Color3.fromHex("bfe6ff")
 	else
 		s.Text = string.format(
-			"⛲ Fountain %d / %d\nStand on the gold ring: 1 🪙 every %d s\nAt %d: x%d income for everyone for %d min + coin shower!",
+			"⛲ Fountain %d / %d\nStand on the gold ring: 1 💰 every %d s\nAt %d: x%d income for everyone for %d min + coin shower!",
 			count, F.goal, F.every, F.goal, F.boost, F.boostTime // 60)
 		s.TextColor3 = Color3.new(1, 1, 1)
 	end
@@ -341,9 +341,9 @@ local function endIntern(caughtBy: any?)
 		api.mission(caughtBy, "intern", 1)
 		api.notify(caughtBy, "sfx", "cash")
 		if caughtBy == it.owner then
-			api.toast(caughtBy, string.format("🎉 You caught your own intern! +%s 🪙, and they're back at their desk.", Format.num(v)))
+			api.toast(caughtBy, string.format("🎉 You caught your own intern! +%s 💰, and they're back at their desk.", Format.num(v)))
 		else
-			api.toast(caughtBy, string.format("🎉 You caught %s's intern! +%s 🪙", it.owner.player.DisplayName, Format.num(v)))
+			api.toast(caughtBy, string.format("🎉 You caught %s's intern! +%s 💰", it.owner.player.DisplayName, Format.num(v)))
 			if it.owner.ready then
 				api.toast(it.owner, string.format("🙌 %s caught your intern and sent them back to their desk!", caughtBy.player.DisplayName))
 			end

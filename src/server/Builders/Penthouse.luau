@@ -122,7 +122,7 @@ function Penthouse.buildShell(plotCF: CFrame, parent: Instance): Shell
 	-- elevator doors back down the tower
 	local doors = Build.part({ Name = "ElevatorDoors", Size = Vector3.new(0.4, 8, 6), CFrame = cf * CFrame.new(-W / 2 + 0.8, 4, Catalog.ARRIVE.Z * M),
 		Color = Color3.fromHex("c9a15a"), Material = Enum.Material.Metal, Reflectance = 0.2, Parent = m })
-	local elevatorPrompt = prompt(doors, "Elevator", "🛗", 12)
+	local elevatorPrompt = prompt(doors, "Elevator", "⬆️", 12)
 
 	-- soft interior lights
 	for _, p in ipairs({ Vector3.new(-18, H - 1, -10), Vector3.new(18, H - 1, -10), Vector3.new(0, H - 1, 0), Vector3.new(0, MZ - 1.2, 18) }) do

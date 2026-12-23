@@ -108,7 +108,7 @@ local function onDesk(j: number)
 	if not d.o then
 		local c = Economy.deskCost(S, fi)
 		if S.coins < c then
-			Kit.toast("Need " .. Format.num(c) .. " 🪙 to build this desk", true)
+			Kit.toast("Need " .. Format.num(c) .. " 💰 to build this desk", true)
 			return
 		end
 		Store.spend(c, function()
@@ -202,9 +202,9 @@ Net.event("Notify").OnClientEvent:Connect(function(kind: string, p: any)
 		local head = ch and ch:FindFirstChild("Head") :: BasePart?
 		if head then
 			if kind == "donate" then
-				Fx.float(head.Position + Vector3.new(0, 2, 0), string.format("⛲ -1 🪙 (%d/%d)", p, Config.Fountain.goal), Color3.fromHex("bfe6ff"))
+				Fx.float(head.Position + Vector3.new(0, 2, 0), string.format("⛲ -1 💰 (%d/%d)", p, Config.Fountain.goal), Color3.fromHex("bfe6ff"))
 			else
-				Fx.float(head.Position + Vector3.new(0, 2, 0), "+" .. Format.num(p) .. " 🪙", Color3.fromHex("ffd84d"))
+				Fx.float(head.Position + Vector3.new(0, 2, 0), "+" .. Format.num(p) .. " 💰", Color3.fromHex("ffd84d"))
 			end
 		end
 		Sound.play("coin", if kind == "coin" then 1.3 else 0.8, if kind == "coin" then 0.5 else 0.2)
@@ -271,6 +271,6 @@ task.spawn(function()
 		task.wait(0.2)
 	end
 	if Store.S.day <= 1 and Store.S.pt < 30 then
-		Kit.info("👔 Welcome, Boss!\n\nTake the 🛗 elevator up to Floor 1. Build desks and hire staff. Your 👮 HR pays everyone automatically.\n\nWhen someone slacks off, bonk them with your foam bat for big coins! Buy a 🍫 vending machine and ☕ coffee machine on each floor and hand out treats for a boost. Bonking hard workers in front of 📹 cameras or HR costs a small fine.\n\nClimb all 10 floors, then decorate your 👑 penthouse.", "Let's go")
+		Kit.info("👔 Welcome, Boss!\n\nTake the ⬆️ elevator up to Floor 1. Build desks and hire staff. Your 👮 HR pays everyone automatically.\n\nWhen someone slacks off, bonk them with your foam bat for big coins! Buy a 🍫 vending machine and ☕ coffee machine on each floor and hand out treats for a boost. Bonking hard workers in front of 📹 cameras or HR costs a small fine.\n\nClimb all 10 floors, then decorate your 👑 penthouse.", "Let's go")
 	end
 end)

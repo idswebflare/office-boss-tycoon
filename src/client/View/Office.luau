@@ -244,7 +244,7 @@ local function buildRoom(v: View)
 	-- elevator doors (west wall)
 	local doors = Build.part({ Name = "Elevator", Size = Vector3.new(0.4, 8, 6), CFrame = L(v, -Layout.HALF_W + 0.5, 4, 0), Color = Color3.fromHex("d0d5db"),
 		Material = Enum.Material.Metal, Reflectance = 0.2, Parent = f })
-	local ep = prompt(doors, "Elevator", "🛗", 10)
+	local ep = prompt(doors, "Elevator", "⬆️", 10)
 	ep.Triggered:Connect(function()
 		v.onDesk(-1)
 	end)
@@ -272,8 +272,9 @@ local function buildRoom(v: View)
 		v.onDesk(-3)
 	end)
 
-	-- coffee bar along the east wall (far right corner): cabinets, marble top, tiled splashback
-	do
+	-- coffee bar along the east wall (far right corner): cabinets, marble top, tiled splashback.
+	-- Decoration is built inside pcall so a mistake here can never stop the desks and workers from appearing.
+	local okBar, errBar = pcall(function()
 		local cx, cz, len = Layout.COFFEE.X, Layout.COFFEE.Z, 9.6
 		Build.part({ Name = "CounterBase", Size = Vector3.new(2.6, 2.9, len), CFrame = L(v, cx, 1.45, cz), Color = Color3.fromHex("f1ece3"), Material = Enum.Material.Wood, Parent = f })
 		for k = -1, 1 do
@@ -285,7 +286,7 @@ local function buildRoom(v: View)
 				Color = Color3.fromHex("8f969d"), Material = Enum.Material.Metal, CanCollide = false, Parent = f })
 		end
 		Build.part({ Name = "CounterTop", Size = Vector3.new(2.9, 0.2, len + 0.3), CFrame = L(v, cx - 0.04, 3.0, cz), Color = Color3.fromHex("ebe8e2"), Material = Enum.Material.Marble, Parent = f })
-		Build.part({ Name = "Splashback", Size = Vector3.new(0.1, 2.6, len + 0.3), CFrame = L(v, Layout.HALF_W - 0.27, 4.4, cz), Color = Color3.fromHex("dce6ea"), Material = Enum.Material.Tile,
+		Build.part({ Name = "Splashback", Size = Vector3.new(0.1, 2.6, len + 0.3), CFrame = L(v, Layout.HALF_W - 0.27, 4.4, cz), Color = Color3.fromHex("dce6ea"), Material = Enum.Material.CeramicTiles,
 			CanCollide = false, Parent = f })
 		-- cups, sugar and a napkin box at the far end
 		for k = 0, 2 do
@@ -295,6 +296,9 @@ local function buildRoom(v: View)
 		Build.part({ Name = "SugarJar", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.7, 0.55, 0.55), CFrame = L(v, cx + 0.1, 3.45, cz - 0.62) * CFrame.Angles(0, 0, math.rad(90)),
 			Color = Color3.fromHex("e8f4ff"), Material = Enum.Material.Glass, Transparency = 0.3, CanCollide = false, Parent = f })
 		Build.part({ Name = "Napkins", Size = Vector3.new(0.6, 0.5, 0.9), CFrame = L(v, cx + 0.05, 3.35, cz - 0.95), Color = Color3.fromHex("c98b5a"), CanCollide = false, Parent = f })
+	end)
+	if not okBar then
+		warn("[office] coffee bar:", errBar)
 	end
 	for _, c in ipairs({ { -11, -8.6 }, { 11, -8.6 }, { -11, 8.6 }, { 6.2, 8.6 } }) do
 		Build.part({ Name = "Pot", Size = Vector3.new(1.6, 1.6, 1.6), CFrame = L(v, c[1], 0.8, c[2]), Color = DCOL.pot, Material = Enum.Material.Slate, Parent = f })
@@ -526,7 +530,7 @@ end
 local function labelFor(d: Economy.Desk, vs: string): string
 	local tag = ""
 	if d.up >= Config.STRIKE then
-		tag = "🪧 Strike"
+		tag = "📢 Strike"
 	elseif d.br then
 		tag = "💥 Crashed"
 	elseif vs ~= "seat" then
@@ -585,7 +589,7 @@ function Office.update(v: View, dt: number, t: number)
 		end
 		if not d.o then
 			set(pr, "ActionText", "Build desk")
-			set(pr, "ObjectText", Format.num(Economy.deskCost(S, v.fi)) .. " 🪙")
+			set(pr, "ObjectText", Format.num(Economy.deskCost(S, v.fi)) .. " 💰")
 		elseif not d.w then
 			set(pr, "ActionText", "Hire")
 			set(pr, "ObjectText", "Empty desk")
@@ -732,10 +736,10 @@ function Office.update(v: View, dt: number, t: number)
 		local tr = Config.Treats[i]
 		if owned then
 			set(mv.prompt, "ActionText", "Get " .. tr.emoji)
-			set(mv.prompt, "ObjectText", string.format("%s · %d 🪙 each", tr.machine, tr.price))
+			set(mv.prompt, "ObjectText", string.format("%s · %d 💰 each", tr.machine, tr.price))
 		else
 			set(mv.prompt, "ActionText", "Buy " .. tr.machine)
-			set(mv.prompt, "ObjectText", Format.num(Economy.machineCost(v.fi, i)) .. " 🪙")
+			set(mv.prompt, "ObjectText", Format.num(Economy.machineCost(v.fi, i)) .. " 💰")
 		end
 	end
 

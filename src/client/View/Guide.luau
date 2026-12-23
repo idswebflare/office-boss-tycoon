@@ -112,7 +112,7 @@ local function build(lcf: CFrame, doors: BasePart): Kit
 	t.Font = Enum.Font.GothamBlack
 	t.TextScaled = true
 	t.TextColor3 = GOLD
-	t.Text = "🛗 Elevator"
+	t.Text = "⬆️ Elevator"
 	t.Parent = bg
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 10)

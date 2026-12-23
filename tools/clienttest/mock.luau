@@ -168,10 +168,19 @@ M.NumberSequenceKeypoint = { new = function(...) return {} end }
 M.ColorSequenceKeypoint = { new = function(...) return {} end }
 M.DateTime = { now = function() return { UnixTimestamp = os.time() } end }
 
--- Enum: Enum.X.Y -> token
+-- Enum: Enum.X.Y -> token. Known categories are checked against the real item names.
+local VALID = {
+	Material = "Plastic SmoothPlastic Neon Wood WoodPlanks Marble Slate Concrete Granite Brick Pebble Cobblestone CorrodedMetal DiamondPlate Foil Metal Grass Sand Fabric Ice Glass ForceField Air Water Rock Glacier Snow Sandstone Mud Basalt Ground CrackedLava Asphalt LeafyGrass Salt Limestone Pavement Cardboard Carpet CeramicTiles ClayRoofTiles RoofShingles Leather Plaster Rubber",
+	Font = "Legacy Arial ArialBold SourceSans SourceSansBold SourceSansLight SourceSansItalic SourceSansSemibold Bodoni Garamond Cartoon Code Highway SciFi Arcade Fantasy Antique Gotham GothamMedium GothamBold GothamBlack GothamSemibold AmaticSC Bangers Creepster DenkOne Fondamento FredokaOne GrenzeGotisch IndieFlower JosefinSans Jura Kalam LuckiestGuy Merriweather Michroma Nunito Oswald PatrickHand PermanentMarker Roboto RobotoCondensed RobotoMono Sarpanch SpecialElite TitilliumWeb Ubuntu BuilderSans BuilderSansMedium BuilderSansBold BuilderSansExtraBold Montserrat",
+	PartType = "Ball Block Cylinder Wedge CornerWedge",
+	NormalId = "Top Bottom Back Front Right Left",
+}
+local validSets = {}
+for k, v in pairs(VALID) do validSets[k] = {}; for w in v:gmatch("%S+") do validSets[k][w] = true end end
 local enumCache = {}
 M.Enum = setmetatable({}, { __index = function(_, cat)
 	enumCache[cat] = enumCache[cat] or setmetatable({}, { __index = function(t, item)
+		if validSets[cat] and not validSets[cat][item] then error(item .. " is not a valid member of Enum." .. cat, 2) end
 		local tok = setmetatable({ Name = item, EnumType = cat, Value = 0, __t = "EnumItem" }, { __tostring = function() return "Enum." .. cat .. "." .. item end })
 		rawset(t, item, tok)
 		return tok

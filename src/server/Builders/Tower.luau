@@ -246,7 +246,7 @@ local function buildLobby(lobby: Model, lcf: CFrame, accent: Color3): (TextLabel
 		if i == 2 then
 			local p = Instance.new("ProximityPrompt")
 			p.ActionText = "Elevator"
-			p.ObjectText = "🛗"
+			p.ObjectText = "⬆️"
 			p.MaxActivationDistance = 12
 			p.RequiresLineOfSight = false
 			p.Parent = doors

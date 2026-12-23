@@ -186,7 +186,7 @@ function LeaderboardService.refresh()
 	end)
 	cache.at = os.time()
 	fillBoard("money", cache.money, function(v)
-		return Format.num(v) .. " 🪙"
+		return Format.num(v) .. " 💰"
 	end)
 	fillBoard("f10", cache.f10, Format.time)
 end

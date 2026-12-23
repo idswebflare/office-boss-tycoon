@@ -176,7 +176,7 @@ function Store.spend(cost: number, fn: () -> ())
 	end
 	askFn(
 		string.format(
-			"⚠️ Payroll warning\n\nAfter this you'd have %s 🪙, but workers close to striking are owed about %s 🪙. Unpaid workers strike and eventually quit.\n\nBuy anyway?",
+			"⚠️ Payroll warning\n\nAfter this you'd have %s 💰, but workers close to striking are owed about %s 💰. Unpaid workers strike and eventually quit.\n\nBuy anyway?",
 			require(Shared.Format).num(S.coins - cost),
 			require(Shared.Format).num(r)
 		),
