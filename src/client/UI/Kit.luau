@@ -173,7 +173,7 @@ do
 	panelTitle.ZIndex = 22
 	panelTitle.Parent = panelFrame
 
-	local close = Kit.button(panelFrame, "✕", C.off, function()
+	local close = Kit.button(panelFrame, "X", C.off, function()
 		Kit.close()
 	end)
 	close.AnchorPoint = Vector2.new(1, 0)

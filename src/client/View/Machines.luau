@@ -127,7 +127,7 @@ function Machines.vending(parent: Instance, base: CFrame): Model
 	local scr = P("Screen", Vector3.new(0.8, 0.38, 0.04), CFrame.new(cx, wy + 1.7, front - 0.07), Color3.fromHex("07130b"))
 	text(scr, Enum.NormalId.Front, "SELECT ITEM", Color3.fromHex("39ff7a"), Enum.Font.Code, 120)
 	local pad = P("Keypad", Vector3.new(0.78, 1.05, 0.04), CFrame.new(cx, wy + 0.85, front - 0.07), Color3.fromHex("cfd4d9"), Enum.Material.Metal)
-	local kt = text(pad, Enum.NormalId.Front, "A  B  C\nD  E  1\n2  3  4\n✓  0  ✕", Color3.fromHex("1d2126"), Enum.Font.GothamBold, 120)
+	local kt = text(pad, Enum.NormalId.Front, "A  B  C\nD  E  1\n2  3  4\n*  0  #", Color3.fromHex("1d2126"), Enum.Font.GothamBold, 120)
 	kt.TextScaled = true
 	P("CoinSlot", Vector3.new(0.1, 0.32, 0.04), CFrame.new(cx - 0.2, wy - 0.05, front - 0.07), Color3.fromHex("9aa1a8"), Enum.Material.Metal)
 	local card = P("CardReader", Vector3.new(0.42, 0.32, 0.08), CFrame.new(cx + 0.15, wy - 0.55, front - 0.09), DARK)

@@ -765,7 +765,7 @@ renderers.daily = function()
 	end
 	open("daily", "🎁 Daily reward")
 	local rows: { Kit.Row } = {
-		{ key = "info", title = if d.can then string.format("Day %d is ready! 🔥 %d-day streak", d.day, d.streak) else "Claimed today ✓ Come back tomorrow!",
+		{ key = "info", title = if d.can then string.format("Day %d is ready! 🔥 %d-day streak", d.day, d.streak) else "Claimed today ✅ Come back tomorrow!",
 			sub = "Come back every day to grow your streak. Miss a day and it starts again.", order = 0 },
 	}
 	for i, r in ipairs(Config.Daily) do
@@ -801,7 +801,7 @@ renderers.shop = function()
 			end
 		end)
 		local id = Store.idFor(item.key)
-		local label = if owned then "Owned ✓" elseif id == 0 then "Soon" elseif price then "R$ " .. price else "Buy"
+		local label = if owned then "Owned ✅" elseif id == 0 then "Soon" elseif price then "R$ " .. price else "Buy"
 		table.insert(rows, {
 			key = item.key,
 			title = item.emoji .. " " .. item.name,

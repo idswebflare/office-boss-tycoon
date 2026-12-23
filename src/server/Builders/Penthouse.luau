@@ -80,46 +80,92 @@ function Penthouse.buildShell(plotCF: CFrame, parent: Instance): Shell
 	Build.part({ Name = "Mezzanine", Size = Vector3.new(W, 0.8, mzDepth), CFrame = cf * CFrame.new(0, MZ - 0.4, EDGE + mzDepth / 2),
 		Color = Color3.fromHex("5a3822"), Material = Enum.Material.WoodPlanks, Parent = m })
 	local liftX = Catalog.LIFT.X * M
-	local stairX = Catalog.STAIR_CENTER.X * M
-	-- railing with openings for the lift and the stairs
-	local function rail(x0: number, x1: number)
+	-- [CHANGED] a straight staircase replaces the spiral: easy to walk up on a phone, with a proper
+	-- landing at the top. It climbs along the mezzanine edge toward the elevator wall, then you turn onto
+	-- the mezzanine. Oak treads (matching the mezzanine), white risers, dark stringers, glass + brass rails.
+	local GOLD = Color3.fromHex("d2ab62")
+	local OAK = Color3.fromHex("5a3822")
+	local STEPS = 20
+	local RISE = MZ / STEPS
+	local TREAD = 1.2
+	local SW = 5 -- stair width
+	local z0, z1 = EDGE - SW, EDGE -- the flight sits right under the mezzanine edge
+	local zc = (z0 + z1) / 2
+	local landX1 = -W / 2 + 0.5 -- inner face of the elevator wall
+	local landX0 = landX1 + 6.5 -- landing is 6.5 studs long
+	local bottomX = landX0 + STEPS * TREAD -- first step starts here (the flight rises toward -x)
+
+	local function railRun(x0: number, x1: number, z: number)
 		if x1 - x0 < 0.5 then
 			return
 		end
-		Build.part({ Name = "Rail", Size = Vector3.new(x1 - x0, 3.2, 0.3), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ + 1.6, EDGE),
+		Build.part({ Name = "Rail", Size = Vector3.new(x1 - x0, 3.2, 0.3), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ + 1.6, z),
 			Color = GLASS, Material = Enum.Material.Glass, Transparency = 0.5, Parent = m })
-		Build.part({ Name = "Handrail", Size = Vector3.new(x1 - x0, 0.3, 0.5), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ + 3.3, EDGE),
-			Color = Color3.fromHex("d2ab62"), Material = Enum.Material.Metal, Parent = m })
+		Build.part({ Name = "Handrail", Size = Vector3.new(x1 - x0, 0.3, 0.5), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ + 3.3, z),
+			Color = GOLD, Material = Enum.Material.Metal, Parent = m })
 	end
-	rail(-W / 2, stairX - 3)
-	rail(stairX + 3, liftX - 3)
-	rail(liftX + 3, W / 2)
-
-	-- spiral stairs: 22 steps over 300 degrees, finishing at the mezzanine edge
-	local sc = cf * CFrame.new(stairX, 0, Catalog.STAIR_CENTER.Z * M)
-	local r = 5
-	local steps = 22
-	Build.part({ Name = "StairPole", Shape = Enum.PartType.Cylinder, Size = Vector3.new(MZ + 4, 1, 1),
-		CFrame = sc * CFrame.new(0, (MZ + 4) / 2, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromHex("d2ab62"),
-		Material = Enum.Material.Metal, Parent = m })
-	for i = 1, steps do
-		local a = math.rad(-300 + 300 * i / steps)
-		local y = MZ * i / steps
-		Build.part({ Name = "Step", Size = Vector3.new(1.9, 0.5, r),
-			CFrame = sc * CFrame.Angles(0, a, 0) * CFrame.new(0, y - 0.25, r / 2 + 0.3),
-			Color = Color3.fromHex("8a6644"), Material = Enum.Material.Wood, Parent = m })
+	-- mezzanine railing: open where the landing joins and where the lift arrives
+	railRun(landX0, liftX - 3, EDGE)
+	railRun(liftX + 3, W / 2, EDGE)
+	-- white fascia with a brass line along the mezzanine edge
+	for _, seg in ipairs({ { landX0, W / 2 } }) do
+		local x0, x1 = seg[1], seg[2]
+		Build.part({ Name = "Fascia", Size = Vector3.new(x1 - x0, 0.9, 0.2), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ - 0.45, EDGE - 0.1),
+			Color = Color3.fromHex("f3f1ec"), Material = Enum.Material.Plaster, CanCollide = false, Parent = m })
+		Build.part({ Name = "FasciaLine", Size = Vector3.new(x1 - x0, 0.12, 0.22), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ - 0.12, EDGE - 0.1),
+			Color = GOLD, Material = Enum.Material.Metal, CanCollide = false, Parent = m })
 	end
 
-	-- [NEW] landing at the top of the stairs: a wide platform to step onto before the mezzanine.
-	-- It sits over the last step and spreads to the open side only, so it never hangs over the steps below.
-	do
-		local sz = Catalog.STAIR_CENTER.Z * M
-		local x0, x1 = stairX - 0.95, stairX + 3
-		local z0, z1 = sz + 2.8, EDGE + 0.4
-		Build.part({ Name = "StairLanding", Size = Vector3.new(x1 - x0, 0.6, z1 - z0), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ - 0.3, (z0 + z1) / 2),
-			Color = Color3.fromHex("8a6644"), Material = Enum.Material.Wood, Parent = m })
-		Build.part({ Name = "LandingTrim", Size = Vector3.new(x1 - x0, 0.12, 0.25), CFrame = cf * CFrame.new((x0 + x1) / 2, MZ + 0.03, z0 + 0.12),
-			Color = Color3.fromHex("d2ab62"), Material = Enum.Material.Metal, CanCollide = false, Parent = m })
+	-- steps
+	for i = 1, STEPS do
+		local x = bottomX - (i - 0.5) * TREAD
+		local top = i * RISE
+		Build.part({ Name = "Tread", Size = Vector3.new(TREAD + 0.12, 0.3, SW), CFrame = cf * CFrame.new(x, top - 0.15, zc),
+			Color = OAK, Material = Enum.Material.WoodPlanks, Parent = m })
+		Build.part({ Name = "Riser", Size = Vector3.new(0.12, RISE - 0.3, SW - 0.2), CFrame = cf * CFrame.new(x + TREAD / 2 - 0.06, top - 0.3 - (RISE - 0.3) / 2, zc),
+			Color = Color3.fromHex("f3f1ec"), Material = Enum.Material.Plaster, Parent = m })
+	end
+	-- landing at the top, level with the mezzanine
+	Build.part({ Name = "StairLanding", Size = Vector3.new(landX0 - landX1, 0.8, SW), CFrame = cf * CFrame.new((landX0 + landX1) / 2, MZ - 0.4, zc),
+		Color = OAK, Material = Enum.Material.WoodPlanks, Parent = m })
+	Build.part({ Name = "LandingNose", Size = Vector3.new(0.25, 0.12, SW), CFrame = cf * CFrame.new(landX0 - 0.12, MZ + 0.02, zc),
+		Color = GOLD, Material = Enum.Material.Metal, CanCollide = false, Parent = m })
+	-- two slim square posts hold up the landing
+	for _, pz in ipairs({ z0 + 0.4, z1 - 0.4 }) do
+		Build.part({ Name = "LandingPost", Size = Vector3.new(0.6, MZ - 0.8, 0.6), CFrame = cf * CFrame.new(landX0 - 0.5, (MZ - 0.8) / 2, pz),
+			Color = Color3.fromHex("2a2420"), Material = Enum.Material.Metal, Parent = m })
+	end
+
+	-- sloped stringers, glass balustrades and brass handrails on both sides of the flight
+	local run = STEPS * TREAD
+	local len = math.sqrt(run * run + MZ * MZ)
+	local ang = math.atan2(MZ, run)
+	local mid = cf * CFrame.new(bottomX - run / 2, MZ / 2, 0) * CFrame.Angles(0, 0, -ang)
+	for _, sz in ipairs({ z0, z1 }) do
+		local side = CFrame.new(0, 0, sz)
+		Build.part({ Name = "Stringer", Size = Vector3.new(len + 0.6, 1.1, 0.35), CFrame = mid * side * CFrame.new(0, -0.55, 0),
+			Color = Color3.fromHex("2a2420"), Material = Enum.Material.Wood, Parent = m })
+		Build.part({ Name = "StairGlass", Size = Vector3.new(len - 1, 2.8, 0.2), CFrame = mid * side * CFrame.new(0, 1.6, 0),
+			Color = GLASS, Material = Enum.Material.Glass, Transparency = 0.55, Parent = m })
+		Build.part({ Name = "StairHandrail", Size = Vector3.new(len, 0.28, 0.4), CFrame = mid * side * CFrame.new(0, 3.1, 0),
+			Color = GOLD, Material = Enum.Material.Metal, Parent = m })
+	end
+	-- landing railing on its open (room) side; the elevator wall closes the other end
+	Build.part({ Name = "LandingGlass", Size = Vector3.new(landX0 - landX1, 3.2, 0.3), CFrame = cf * CFrame.new((landX0 + landX1) / 2, MZ + 1.6, z0),
+		Color = GLASS, Material = Enum.Material.Glass, Transparency = 0.5, Parent = m })
+	Build.part({ Name = "LandingHandrail", Size = Vector3.new(landX0 - landX1, 0.3, 0.5), CFrame = cf * CFrame.new((landX0 + landX1) / 2, MZ + 3.3, z0),
+		Color = GOLD, Material = Enum.Material.Metal, Parent = m })
+	-- soft step lights along the wall side
+	for i = 2, STEPS, 4 do
+		local x = bottomX - (i - 0.5) * TREAD
+		local lamp = Build.part({ Name = "StepLight", Size = Vector3.new(0.6, 0.15, 0.1), CFrame = cf * CFrame.new(x, i * RISE + 0.35, z1 - 0.35),
+			Color = Color3.fromHex("ffe3b0"), Material = Enum.Material.Neon, CanCollide = false, Parent = m })
+		local l = Instance.new("PointLight")
+		l.Range = 6
+		l.Brightness = 0.6
+		l.Color = Color3.fromHex("ffd9a0")
+		l.Shadows = false
+		l.Parent = lamp
 	end
 
 	-- central lift: a glass tube with call buttons up and down

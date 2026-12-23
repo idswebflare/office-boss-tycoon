@@ -241,7 +241,7 @@ local function buildLobby(lobby: Model, lcf: CFrame, accent: Color3): (TextLabel
 		end
 		P(lobby, Vector3.new(0.6, 0.8, 8), ecf * CFrame.new(0.1, 9.6, 0), GOLD, Enum.Material.Foil)
 		local ind = P(lobby, Vector3.new(0.3, 1.4, 5), ecf * CFrame.new(0.2, 11, 0), Color3.fromHex("0b0d10"), Enum.Material.SmoothPlastic, { CanCollide = false })
-		local il = Build.label(ind, Enum.NormalId.Right, if i == 2 then "▲ FLOORS 1-10  ·  👑" else "▲ " .. (if i == 1 then "STAFF" else "SERVICE"), Color3.fromHex("ff9a3d"), Color3.fromHex("0b0d10"), 40)
+		local il = Build.label(ind, Enum.NormalId.Right, if i == 2 then "⬆️ FLOORS 1-10  ·  👑" else "⬆️ " .. (if i == 1 then "STAFF" else "SERVICE"), Color3.fromHex("ff9a3d"), Color3.fromHex("0b0d10"), 40)
 		il.Font = Enum.Font.Code
 		if i == 2 then
 			local p = Instance.new("ProximityPrompt")

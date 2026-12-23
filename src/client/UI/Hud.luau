@@ -105,16 +105,30 @@ function Hud.build(openPanel: (string) -> ())
 	missB.TextSize = 15
 	missB.Visible = false
 
-	-- [CHANGED] the menu tucks away behind one button. Tap ☰ to pop the grid out to its left;
-	-- it tucks itself away again after you pick something (or tap ✕).
+	-- [CHANGED] the menu tucks away behind one button. Tap it to pop the grid out to its left;
+	-- it tucks itself away again after you pick something (or tap it again).
+	-- The icon is drawn with frames: symbol characters like the "hamburger" don't exist in phone fonts.
 	local TweenService = game:GetService("TweenService")
-	local toggle = Kit.button(gui, "☰", C.bg, nil)
+	local toggle = Kit.button(gui, "", C.bg, nil)
 	toggle.Name = "MenuToggle"
 	toggle.AnchorPoint = Vector2.new(1, 0)
 	toggle.Position = UDim2.new(1, -12, 0, 12)
 	toggle.Size = UDim2.fromOffset(62, 62)
 	toggle.TextSize = 28
 	toggle.BackgroundTransparency = 0.15
+	local bars: { Frame } = {}
+	for i = 1, 3 do
+		local bar = Instance.new("Frame")
+		bar.Name = "Bar" .. i
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Size = UDim2.fromOffset(26, 4)
+		bar.Position = UDim2.new(0.5, 0, 0, 13 + (i - 1) * 8)
+		bar.BackgroundColor3 = C.text
+		bar.BorderSizePixel = 0
+		bar.Parent = toggle
+		Kit.corner(bar, 2)
+		bars[i] = bar
+	end
 	do
 		local cap = Instance.new("TextLabel")
 		cap.Name = "Cap"
@@ -174,7 +188,12 @@ function Hud.build(openPanel: (string) -> ())
 	local open = false
 	local function setMenu(on: boolean)
 		open = on
-		toggle.Text = if on then "✕" else "☰"
+		-- hamburger <-> X
+		bars[2].Visible = not on
+		bars[1].Rotation = if on then 45 else 0
+		bars[3].Rotation = if on then -45 else 0
+		bars[1].Position = UDim2.new(0.5, 0, 0, if on then 21 else 13)
+		bars[3].Position = UDim2.new(0.5, 0, 0, if on then 21 else 29)
 		local cap = toggle:FindFirstChild("Cap") :: TextLabel?
 		if cap then
 			cap.Text = if on then "Close" else "Menu"
