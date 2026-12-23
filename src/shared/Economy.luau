@@ -21,16 +21,18 @@ export type Desk = {
 	lt: number, -- lunch countdown
 	up: number, -- days unpaid
 	sk: boolean, -- strike announced
-	bt: number, -- treat boost timer
-	bm: number, -- treat boost multiplier
-	rd: number, -- day a treat was last given
+	bt: number, -- chocolate boost timer
+	ct: number, -- coffee boost timer
+	bm: number, -- (unused, kept for old saves)
+	rd: number, -- (unused, kept for old saves)
 	stun: number,
 	sl: number, -- slowed (neighbour quit) timer
 	bb: number,
 	hk: number, -- look seed
 }
 
-export type FloorState = { u: boolean, st: number, nc: number, d: { Desk } }
+export type FloorState = { u: boolean, st: number, nc: number, d: { Desk }, mc: number }
+-- mc: machines bought on this floor (bit 1 = vending, bit 2 = coffee)
 
 export type State = {
 	v: number,
@@ -54,6 +56,7 @@ export type State = {
 	hrStart: boolean?,
 	receipts: { string }?,
 	daily: { last: number, streak: number },
+	tray: { lv: number, n: { number } }, -- tray level and how many of each treat you carry
 }
 
 local Economy = {}
@@ -76,6 +79,7 @@ function Economy.newDesk(owned: boolean): Desk
 		up = 0,
 		sk = false,
 		bt = 0,
+		ct = 0,
 		bm = 1,
 		rd = 0,
 		stun = 0,
@@ -92,7 +96,7 @@ function Economy.fresh(): State
 		for j = 1, Config.DESKS do
 			d[j] = Economy.newDesk(i == 1 and j == 1)
 		end
-		fl[i] = { u = i == 1, st = 0, nc = 70 + math.random() * 70, d = d }
+		fl[i] = { u = i == 1, st = 0, nc = 70 + math.random() * 70, d = d, mc = 0 }
 	end
 	fl[1].d[1].w = "analyst"
 	fl[1].d[1].pp = 0
@@ -117,6 +121,7 @@ function Economy.fresh(): State
 		last = os.time(),
 		hrStart = Config.HR_AT_START,
 		daily = { last = 0, streak = 0 },
+		tray = { lv = 1, n = { 0, 0 } },
 	}
 end
 
@@ -131,7 +136,11 @@ function Economy.migrate(s: any): State
 			s[k] = v
 		end
 	end
+	if type(s.tray) ~= "table" or type(s.tray.n) ~= "table" then
+		s.tray = base.tray
+	end
 	for i, f in ipairs(s.fl) do
+		f.mc = f.mc or 0
 		if type(f.d) ~= "table" or #f.d ~= Config.DESKS then
 			f.d = base.fl[i].d
 		end
@@ -204,21 +213,7 @@ function Economy.ownedDesks(S: State, fi: number): number
 	return n
 end
 
--- ===== cost curves (identical to the original) =====
-local DSK, AN = {}, {}
-do
-	for i = 1, #Config.Floors do
-		if i == 1 then
-			DSK[i] = { s = 250, g = 1.35 }
-			AN[i] = { s = 150, g = 1.3 }
-		else
-			local pd, pa = DSK[i - 1], AN[i - 1]
-			DSK[i] = { s = 1.2 * pd.s * pd.g ^ 11, g = 1.08 }
-			AN[i] = { s = 1.2 * pa.s * pa.g ^ 11, g = 1.08 }
-		end
-	end
-end
-
+-- ===== cost curves [CHANGED]: time-based, see Config.Pricing =====
 function Economy.anyWorkers(S: State): boolean
 	for _, f in ipairs(S.fl) do
 		for _, d in ipairs(f.d) do
@@ -235,21 +230,30 @@ function Economy.hireCost(S: State, role: string, fi: number): number
 		return 0
 	end
 	local n = Economy.count(S, fi, role)
+	local P, u = Config.Pricing, Config.unit(fi)
 	if role == "analyst" then
-		return math.ceil(AN[fi].s * AN[fi].g ^ n)
+		return math.ceil(u * P.analyst * (Config.deskGrowth(fi) - 0.02) ^ n)
+	elseif role == "pioneer" then
+		return math.ceil(u * P.pioneer * P.pioneerGrow ^ n)
+	elseif role == "leader" then
+		return math.ceil(u * P.leader)
 	end
-	return math.ceil(Config.Roles[role].cost * 1.3 ^ n * 4 ^ (fi - 1))
+	return math.ceil(u * P.it)
+end
+
+local function deskAt(fi: number, k: number): number
+	return math.ceil(Config.unit(fi) * Config.Pricing.desk * Config.deskGrowth(fi) ^ math.max(0, k))
 end
 
 function Economy.deskCost(S: State, fi: number): number
-	return math.ceil(DSK[fi].s * DSK[fi].g ^ math.max(0, Economy.ownedDesks(S, fi) - 1))
+	return deskAt(fi, Economy.ownedDesks(S, fi) - 1)
 end
 
 function Economy.deskRefund(S: State, fi: number, d: Desk): number
 	if d.pp >= 0 then
 		return d.pp
 	end
-	return math.ceil(DSK[fi].s * DSK[fi].g ^ math.max(0, Economy.ownedDesks(S, fi) - 2))
+	return deskAt(fi, Economy.ownedDesks(S, fi) - 2)
 end
 
 -- ===== output =====
@@ -277,7 +281,10 @@ function Economy.workerCps(S: State, fi: number, d: Desk): number
 		b *= 0.8
 	end
 	if d.bt > 0 then
-		b *= d.bm
+		b *= Config.Treats[1].m
+	end
+	if (d.ct or 0) > 0 then
+		b *= Config.Treats[2].m
 	end
 	if S.ot > 0 then
 		b *= 2
@@ -390,10 +397,24 @@ function Economy.reserve(S: State): number
 end
 
 -- ===== misc prices =====
-function Economy.treatCost(S: State, fi: number, d: Desk, i: number): number
-	local tr = Config.Treats[i]
-	local b = if d.w then Economy.base(S, fi, d.w) else 0
-	return math.ceil(math.max(tr.c * 4 ^ (fi - 1), b * tr.k))
+-- [NEW] a floor's vending (i=1) or coffee (i=2) machine
+function Economy.machineCost(fi: number, i: number): number
+	local P = Config.Pricing
+	return math.ceil(Config.unit(fi) * (if i == 1 then P.vending else P.coffee))
+end
+
+function Economy.traySize(S: State): number
+	return Config.Trays[math.clamp(S.tray.lv, 1, #Config.Trays)]
+end
+
+-- price of the next tray upgrade, or nil when maxed
+function Economy.trayCost(S: State): number?
+	local nxt = S.tray.lv + 1
+	local fl = Config.Pricing.trayFloor[nxt]
+	if not fl then
+		return nil
+	end
+	return math.max(500, Config.Floors[fl].cost)
 end
 
 function Economy.nameCost(S: State): number
@@ -405,7 +426,7 @@ function Economy.layoffCost(S: State, fi: number, d: Desk): number
 end
 
 function Economy.itCallout(fi: number): number
-	return 200 * 4 ^ (fi - 1)
+	return math.ceil(Config.unit(fi) * Config.Pricing.itCallout)
 end
 
 -- Daily reward: which day of the 7-day cycle comes next, and whether it can be claimed today
@@ -423,12 +444,13 @@ function Economy.dailyReward(day: number, cps: number): number
 end
 
 function Economy.bonkGain(S: State, fi: number, slack: boolean, floorCps: number): number
+	-- [CHANGED] slacker: 50/100/150/200/250/300% of the floor's income per second by bat tier;
+	-- worker: 10% (and it adds stress). Small minimum so Floor 1 still pays.
 	local b = Config.Bats[S.eq]
-	local g = b.b * Config.Floors[fi].mult ^ 0.75 + floorCps * b.p * (1 + 0.15 * (fi - 1))
 	if slack then
-		g *= 3
+		return math.max(Config.BONK_MIN_SLACK * S.eq, floorCps * b.slack)
 	end
-	return g
+	return math.max(Config.BONK_MIN_WORK, floorCps * Config.BONK_WORKER)
 end
 
 function Economy.fine(S: State, fi: number, cps: number): number

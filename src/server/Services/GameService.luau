@@ -308,6 +308,7 @@ local function sim(s: Session, dt: number)
 			d.cm = math.max(0, d.cm - dt)
 			d.slk = math.max(0, d.slk - dt)
 			d.bt = math.max(0, d.bt - dt)
+			d.ct = math.max(0, (d.ct or 0) - dt)
 			d.aw = math.max(0, d.aw - dt)
 			if d.aw <= 0 then
 				d.ab = false
@@ -623,6 +624,7 @@ local function resetWorker(d: Desk, role: string?)
 	d.ab = false
 	d.slk = 0
 	d.bt = 0
+	d.ct = 0
 	d.rd = 0
 	d.cm = 0
 	d.lt = 0
@@ -704,19 +706,167 @@ A.SellDesk = function(s, fi, j)
 	return true, "🪑 Desk sold: +" .. Format.num(r) .. " 🪙"
 end
 
-A.Treat = function(s, fi, j, i)
-	local d, f = desk(s, fi, j)
-	if not d or not d.w or type(i) ~= "number" or not Config.Treats[i] or d.rd == s.S.day then
+-- ===== [NEW] machines, tray and treats =====
+local function nearMachine(s: Session, fi: number, i: number): boolean
+	local root = hrp(s.player)
+	if not root then
 		return false
 	end
-	local c = Economy.treatCost(s.S, f, d, i)
+	local lcf = Layout.levelCFrame(PlotService.plotCFrame(s.plot), fi)
+	local m = Layout.MACHINES[i]
+	return (root.Position - Layout.toWorld(lcf, m.X, 3, m.Z)).Magnitude <= 16
+end
+
+local function machineArg(s: Session, i: any): (number?, number?)
+	local fi = onOwnFloor(s)
+	if not fi or type(i) ~= "number" or not Config.Treats[i] or not nearMachine(s, fi, i) then
+		return nil, nil
+	end
+	return fi, i
+end
+
+-- the tray you carry, visible to everyone: one little block per treat
+local function trayVisual(s: Session)
+	local ch = s.player.Character
+	if not ch then
+		return
+	end
+	local old = ch:FindFirstChild("SnackTray")
+	if old then
+		old:Destroy()
+	end
+	local T = s.S.tray
+	if T.n[1] + T.n[2] <= 0 then
+		return
+	end
+	local arm = (ch:FindFirstChild("LeftHand") or ch:FindFirstChild("Left Arm")) :: BasePart?
+	if not arm then
+		return
+	end
+	local m = Instance.new("Model")
+	m.Name = "SnackTray"
+	local tray = Instance.new("Part")
+	tray.Name = "Tray"
+	tray.Size = Vector3.new(2.2, 0.15, 1.5)
+	tray.Color = Color3.fromHex("b9c0c8")
+	tray.Material = Enum.Material.Metal
+	tray.CanCollide, tray.CanQuery, tray.Massless = false, false, true
+	tray.CFrame = arm.CFrame * CFrame.new(0, -arm.Size.Y / 2, -0.9)
+	tray.Parent = m
+	local w = Instance.new("WeldConstraint")
+	w.Part0, w.Part1 = tray, arm
+	w.Parent = tray
+	local k = 0
+	for i = 1, 2 do
+		for _ = 1, T.n[i] do
+			local b = Instance.new("Part")
+			b.Size = if i == 1 then Vector3.new(0.5, 0.15, 0.25) else Vector3.new(0.3, 0.4, 0.3)
+			b.Color = if i == 1 then Color3.fromHex("5a3220") else Color3.new(1, 1, 1)
+			b.CanCollide, b.CanQuery, b.Massless = false, false, true
+			local col, row = k % 4, k // 4
+			b.CFrame = tray.CFrame * CFrame.new(-0.8 + col * 0.53, 0.08 + b.Size.Y / 2, -0.5 + row * 0.5)
+			b.Parent = m
+			local bw = Instance.new("WeldConstraint")
+			bw.Part0, bw.Part1 = b, tray
+			bw.Parent = b
+			k += 1
+		end
+	end
+	m.Parent = ch
+end
+
+A.BuyMachine = function(s, i)
+	local fi
+	fi, i = machineArg(s, i)
+	if not fi then
+		return false
+	end
+	local f = s.S.fl[fi]
+	local bitv = if i == 1 then 1 else 2
+	if bit32.btest(f.mc, bitv) then
+		return false
+	end
+	if not spend(s, Economy.machineCost(fi, i)) then
+		return false, "Not enough coins"
+	end
+	f.mc += bitv
+	notify(s, "sfx", "cash")
+	local tr = Config.Treats[i]
+	return true, string.format("%s %s installed on Floor %d!", tr.emoji, tr.machine, fi)
+end
+
+-- take `n` treats from this floor's machine (n = "fill" fills the tray)
+A.TakeTreat = function(s, i, n)
+	local fi
+	fi, i = machineArg(s, i)
+	if not fi then
+		return false
+	end
+	local bitv = if i == 1 then 1 else 2
+	if not bit32.btest(s.S.fl[fi].mc, bitv) then
+		return false
+	end
+	local T = s.S.tray
+	local room = Economy.traySize(s.S) - T.n[1] - T.n[2]
+	local want = if n == "fill" then room else math.min(1, room)
+	local tr = Config.Treats[i]
+	want = math.min(want, math.floor(s.S.coins / tr.price))
+	if room <= 0 then
+		return false, "Your tray is full. Give treats to workers first!"
+	end
+	if want <= 0 or not spend(s, want * tr.price) then
+		return false, "Not enough coins"
+	end
+	T.n[i] += want
+	trayVisual(s)
+	notify(s, "sfx", "pop")
+	return true, string.format("%s x%d on your tray", tr.emoji, want)
+end
+
+A.UpgradeTray = function(s, i)
+	local fi
+	fi, i = machineArg(s, i)
+	if not fi then
+		return false
+	end
+	local c = Economy.trayCost(s.S)
+	if not c then
+		return false
+	end
 	if not spend(s, c) then
 		return false, "Not enough coins"
 	end
-	d.rd = s.S.day
-	d.bt = Config.Treats[i].t
-	d.bm = Config.Treats[i].m
-	return true, Config.Treats[i].emoji .. " " .. Config.Treats[i].name .. ": productivity up!"
+	s.S.tray.lv += 1
+	notify(s, "sfx", "cash")
+	return true, string.format("🍽️ Bigger tray: carry %d treats", Economy.traySize(s.S))
+end
+
+A.GiveTreat = function(s, fi, j, i)
+	local d, f = desk(s, fi, j)
+	if not d or not d.w or type(i) ~= "number" or not Config.Treats[i] then
+		return false
+	end
+	if onOwnFloor(s) ~= f or not nearDesk(s, f, j, 18) then
+		return false, "Walk over to them first"
+	end
+	if d.aw > 0 or d.br or d.up >= Config.STRIKE then
+		return false, "They can't take it right now"
+	end
+	local T = s.S.tray
+	if T.n[i] <= 0 then
+		return false, "Get one from the machine first"
+	end
+	T.n[i] -= 1
+	trayVisual(s)
+	local tr = Config.Treats[i]
+	if i == 1 then
+		d.bt = tr.t
+	else
+		d.ct = tr.t
+	end
+	d.slk = 0
+	notify(s, "treat", { fi = f, j = j, i = i })
+	return true, string.format("%s %s: +%d%% for %d min", tr.emoji, tr.name, math.floor((tr.m - 1) * 100 + 0.5), tr.t // 60)
 end
 
 A.Name = function(s, fi, j, text)
@@ -1260,6 +1410,7 @@ local function onCharacter(s: Session, ch: Model)
 		s.loc = { kind = "lobby", level = 0, host = s.player.UserId }
 		sync(s, true)
 		vipTag(s)
+		trayVisual(s)
 	end)
 end
 

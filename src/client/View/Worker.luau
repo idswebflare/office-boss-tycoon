@@ -154,6 +154,8 @@ function Worker.build(look: Look, parent: Instance): Rig
 	prop("phone", Vector3.new(0.5, 0.9, 0.12), Color3.fromHex("1d2430"), CFrame.new(0, -0.95, -0.35))
 	prop("cup", Vector3.new(0.5, 0.6, 0.5), Color3.new(1, 1, 1), CFrame.new(0, -0.95, -0.3))
 	prop("clip", Vector3.new(0.9, 1.2, 0.1), Color3.fromHex("8a5c3c"), CFrame.new(0, -0.9, -0.4))
+	prop("choc", Vector3.new(0.35, 0.8, 0.12), Color3.fromHex("5a3220"), CFrame.new(0, -0.95, -0.3))
+	prop("burger", Vector3.new(0.75, 0.5, 0.75), Color3.fromHex("d08a3a"), CFrame.new(0, -0.95, -0.35))
 	prop("sign", Vector3.new(3, 1.6, 0.15), Color3.fromHex("f4f1e8"), CFrame.new(0.9, -1.2, -0.4))
 	Build.label(props.sign.part :: Part, Enum.NormalId.Front, "PAY US!", Color3.fromHex("c0392b"), nil, 60)
 	Build.label(props.sign.part :: Part, Enum.NormalId.Back, "PAY US!", Color3.fromHex("c0392b"), nil, 60)
@@ -271,6 +273,27 @@ local function pose(kind: string, t: number, ph: number): Pose
 		p.aLx = 0.4
 		p.prop = "cup"
 		p.tilt = -0.1
+	elseif kind == "eat" then -- chocolate at the desk
+		p.aRx = 2.05 + math.sin(t * 5) * 0.12
+		p.aRz = -0.15
+		p.aLx = 0.5
+		p.hx = 0.05
+		p.prop = "choc"
+	elseif kind == "burger" then -- lunch, standing in the break corner
+		p.seated = false
+		p.lL, p.lR = 0, 0
+		p.aRx = 1.9 + math.sin(t * 3) * 0.2
+		p.aLx = 1.7 + math.sin(t * 3 + 0.4) * 0.15
+		p.hy = math.sin(t * 0.4) * 0.15
+		p.prop = "burger"
+	elseif kind == "chat" then -- short break: chatting, no props
+		p.seated = false
+		p.lL, p.lR = 0, 0
+		p.aRx = 0.6 + math.max(0, math.sin(t * 2.3)) * 0.9
+		p.aRz = 0.2
+		p.aLx = 0.2
+		p.hy = math.sin(t * 0.8) * 0.35
+		p.hx = math.sin(t * 3.1) * 0.06
 	elseif kind == "walk" or kind == "walkclip" then
 		p.seated = false
 		local s = math.sin(ph)

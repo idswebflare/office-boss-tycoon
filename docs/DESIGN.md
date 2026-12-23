@@ -137,3 +137,15 @@ Next steps, roughly in order:
    or a re-export at 0.75. Its 30,680-triangle mesh gets split automatically.
 5. Workers: a skinned-mesh version of `build_char.py` (Roblox supports skinned meshes), replacing `Worker.luau`'s parts.
 6. Cross-server visiting (TeleportService to a friend's server), daily rewards, more floors.
+
+## Office update (pricing, bonks, treats)
+
+- **Pricing is time-based** (`Config.Pricing`). `unit(f)` = coins/s of one starting analyst on floor f.
+  Desks cost 80 s of unit and grow ~17.5% each (a little steeper on high floors); hires, floors,
+  salaries, bats, machines and tray upgrades are all multiples of it. Tuned with a simulation
+  (`sim/`): roughly 50 min of steady play to reach Floor 10, never more than ~2.5 min between purchases.
+- **Bonks**: slacker = 50/100/150/200/250/300% of the floor's income per second by bat tier;
+  hard worker = 10% (adds stress). Floor 1 minimum 5 x tier / 1. Double Bonk pass x2 on top.
+- **Treats**: each floor buys a Vending Machine and a Coffee Machine. Chocolate 25 coins = +10% for 2 min,
+  coffee 50 coins = +20% for 3 min, they stack (+32%). Carry them on a tray (3 / 6 / 12) and Give at a desk.
+- **Breaks**: lunch shows 🍔 and a burger; short breaks show 💬. ☕ only appears for coffee you gave.

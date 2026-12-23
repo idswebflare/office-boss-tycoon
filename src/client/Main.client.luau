@@ -80,6 +80,8 @@ local function onDesk(j: number)
 	elseif j == -4 then
 		task.spawn(Store.action, "Gift")
 		return
+	elseif j == -5 or j == -6 then
+		return Panels.open("machine", { fi = fi, i = -4 - j })
 	end
 	local d = S.fl[fi].d[j]
 	if not d.o then
@@ -158,7 +160,7 @@ Net.event("Notify").OnClientEvent:Connect(function(kind: string, p: any)
 		if kind == "bonk" then
 			local pos = Office.headPos(view, p.j)
 			Office.stun(view, p.j)
-			Fx.float(pos, (if p.auto then "🤖 +" else "+") .. Format.num(p.gain) .. (if p.slack and not p.auto then " x3" else ""), if p.slack then Color3.fromHex("ffd84d") else Color3.new(1, 1, 1))
+			Fx.float(pos, (if p.auto then "🤖 +" else "+") .. Format.num(p.gain) .. "", if p.slack then Color3.fromHex("ffd84d") else Color3.new(1, 1, 1))
 			if p.slack and not p.auto then
 				Fx.float(pos + Vector3.new(0, 1.2, 0), "Back to work!", Color3.new(1, 1, 1))
 			end
@@ -166,6 +168,12 @@ Net.event("Notify").OnClientEvent:Connect(function(kind: string, p: any)
 			Fx.kick(0.07)
 			Sound.play("bonk", 0.9 + math.random() * 0.3, 0.6)
 			task.delay(0.06, Sound.play, "coin", 1.4, 0.3)
+		elseif kind == "treat" then
+			if p.fi == view.fi then
+				local tr = Config.Treats[p.i]
+				Fx.float(Office.headPos(view, p.j), tr.emoji .. string.format(" +%d%%", math.floor((tr.m - 1) * 100 + 0.5)), Color3.fromHex("ffd84d"))
+				Sound.play("coin", 1.1, 0.4)
+			end
 		elseif kind == "fix" then
 			Fx.float(Office.headPos(view, p.j), string.format("🔧 %d/%d", p.n, Config.FIX_HITS), Color3.fromHex("9fd3ff"))
 			Sound.play("build", 1.3, 0.4)
@@ -204,6 +212,6 @@ task.spawn(function()
 		task.wait(0.2)
 	end
 	if Store.S.day <= 1 and Store.S.pt < 30 then
-		Kit.info("👔 Welcome, Boss!\n\nTake the 🛗 elevator up to Floor 1. Build desks and hire staff. Your 👮 HR pays everyone automatically.\n\nWhen someone slacks off, bonk them with your foam bat for x3 coins! Bonking hard workers in front of 📹 cameras or HR costs a small fine.\n\nClimb all 10 floors, then decorate your 👑 penthouse.", "Let's go")
+		Kit.info("👔 Welcome, Boss!\n\nTake the 🛗 elevator up to Floor 1. Build desks and hire staff. Your 👮 HR pays everyone automatically.\n\nWhen someone slacks off, bonk them with your foam bat for big coins! Buy a 🍫 vending machine and ☕ coffee machine on each floor and hand out treats for a boost. Bonking hard workers in front of 📹 cameras or HR costs a small fine.\n\nClimb all 10 floors, then decorate your 👑 penthouse.", "Let's go")
 	end
 end)

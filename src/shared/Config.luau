@@ -118,14 +118,15 @@ Config.Salaries = {
 }
 Config.WAGE_SHARE = { 0.15, 0.20, 0.26, 0.33, 0.40, 0.48 }
 
--- ===== bonk tools [NEW names: kid-friendly, all clearly toys]. b = flat coins, p = share of floor cps =====
+-- ===== bonk tools [NEW names: kid-friendly, all clearly toys].
+-- slack = share of the floor's income per second paid for bonking a slacker. Prices are set below (Pricing).
 Config.Bats = {
-	{ name = "Foam Bat", cost = 0, b = 4, p = 0.01, color = Color3.fromHex("9a6436"), metal = 0 },
-	{ name = "Pool Noodle", cost = 5e3, b = 18, p = 0.015, color = Color3.fromHex("ff7ac8"), metal = 0 },
-	{ name = "Squeaky Hammer", cost = 1.5e5, b = 80, p = 0.02, color = Color3.fromHex("e23b3b"), metal = 0 },
-	{ name = "Rubber Chicken", cost = 6e6, b = 400, p = 0.03, color = Color3.fromHex("f2d04e"), metal = 0 },
-	{ name = "Golden Gavel", cost = 4e8, b = 2500, p = 0.04, color = Color3.fromHex("f2c14e"), metal = 1 },
-	{ name = "Quantum Boinger", cost = 4e10, b = 16000, p = 0.05, color = Color3.fromHex("22d3ee"), metal = 0.3, glow = true },
+	{ name = "Foam Bat", cost = 0, slack = 0.5, color = Color3.fromHex("9a6436"), metal = 0 },
+	{ name = "Pool Noodle", cost = 5e3, slack = 1, color = Color3.fromHex("ff7ac8"), metal = 0 },
+	{ name = "Squeaky Hammer", cost = 1.5e5, slack = 1.5, color = Color3.fromHex("e23b3b"), metal = 0 },
+	{ name = "Rubber Chicken", cost = 6e6, slack = 2, color = Color3.fromHex("f2d04e"), metal = 0 },
+	{ name = "Golden Gavel", cost = 4e8, slack = 2.5, color = Color3.fromHex("f2c14e"), metal = 1 },
+	{ name = "Quantum Boinger", cost = 4e10, slack = 3, color = Color3.fromHex("22d3ee"), metal = 0.3, glow = true },
 }
 Config.SWING_TIME = 0.34
 Config.BONK_RANGE = 12 -- studs, server-side check from character to the worker's seat
@@ -150,11 +151,19 @@ Config.HR_WAGE_SHARE = 0.08 -- HR earns this share of the daily wage bill, no mi
 -- [NEW] with nobody working anywhere, the first Service Desk Analyst on Floor 1 is free (always a way back)
 Config.FIRST_WORKER_FREE = true
 
--- ===== treats: t = seconds, m = output mult, k = cost as seconds of base output, c = min cost =====
+-- ===== bonk payout =====
+Config.BONK_WORKER = 0.10 -- bonking someone who is working: 10% of the floor's income per second (and adds stress)
+Config.BONK_MIN_SLACK = 5 -- minimum coins per slacker bonk, x bat tier (so Floor 1 always feels good)
+Config.BONK_MIN_WORK = 1
+
+-- ===== treats [CHANGED]: fixed price, taken from a machine you own on that floor, carried on a tray.
+-- t = seconds, m = output multiplier, price = coins each. Chocolate and coffee stack (1.1 x 1.2 = +32%).
+-- One of each per worker at a time; giving another refills the timer.
 Config.Treats = {
-	{ name = "Chocolate Bar", emoji = "🍫", t = 25, m = 1.3, k = 6, c = 60 },
-	{ name = "Coffee", emoji = "☕", t = 45, m = 1.45, k = 13, c = 110 },
+	{ key = "choc", name = "Chocolate Bar", emoji = "🍫", machine = "Vending Machine", t = 120, m = 1.10, price = 25 },
+	{ key = "coffee", name = "Coffee", emoji = "☕", machine = "Coffee Machine", t = 180, m = 1.20, price = 50 },
 }
+Config.Trays = { 3, 6, 12 } -- tray size by level (upgrade at any machine)
 
 -- ===== gifts =====
 Config.GIFT_CHECK = 45 -- seconds between gift rolls
@@ -323,5 +332,50 @@ Config.MeshMaterials = {
 	d_chrome = { "cfd4da", "Metal", 0 },
 	d_seat = { "25292f", "Fabric", 0 },
 } :: { [string]: { any } }
+
+-- ===== [NEW] time-based pricing (tuned by simulation, see docs/DESIGN.md) =====
+-- unit(f) = coins per second one analyst makes on floor f at the starting salary.
+-- Desks and hires cost a number of seconds of that, rising within each floor, so a fresh floor
+-- always has something to buy every 30-90 seconds. Floor unlocks cost a bit less than finishing a floor.
+Config.Pricing = {
+	desk = 80, -- seconds of unit for the 2nd desk on a floor
+	deskGrow = 0.175, -- each extra desk costs this much more (grows slightly on higher floors)
+	deskGrowFloor = 1.033,
+	analyst = 62,
+	pioneer = 14700,
+	pioneerGrow = 1.35,
+	leader = 25000,
+	it = 935,
+	floor = 155, -- floor f costs unit(f-1) x floor x floorGrow^(f-1)
+	floorGrow = 1.558,
+	floor2 = 1.43,
+	salary = 8.4, -- salary upgrade prices x this
+	batFloor = { 0, 2, 4, 6, 8, 10 }, -- each bat costs half the unlock price of this floor
+	batShare = 0.5,
+	vending = 120, -- seconds of unit for a floor's vending machine
+	coffee = 200,
+	trayFloor = { 0, 3, 6 }, -- tray upgrades cost the unlock price of this floor
+	itCallout = 20,
+}
+function Config.unit(f: number): number
+	return Config.Roles.analyst.out * Config.Floors[f].mult * Config.PACE
+end
+function Config.deskGrowth(f: number): number
+	local P = Config.Pricing
+	return 1 + P.deskGrow * P.deskGrowFloor ^ (f - 1)
+end
+do
+	local P = Config.Pricing
+	for f = 2, #Config.Floors do
+		Config.Floors[f].cost = math.ceil(Config.unit(f - 1) * P.floor * P.floorGrow ^ (f - 2) * (if f == 2 then P.floor2 else 1))
+	end
+	for i = 2, #Config.Salaries do
+		Config.Salaries[i].cost = math.ceil(Config.Salaries[i].cost * P.salary)
+	end
+	for i, b in ipairs(Config.Bats) do
+		local fl = P.batFloor[i]
+		b.cost = if fl and fl > 1 then math.ceil(Config.Floors[fl].cost * P.batShare) else 0
+	end
+end
 
 return Config

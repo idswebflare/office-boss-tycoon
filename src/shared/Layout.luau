@@ -65,7 +65,9 @@ Layout.ELEVATOR = Vector3.new(-11.6, 0, 0) -- doors in the west wall
 Layout.ARRIVE = Vector3.new(-10.3, 0, 0) -- where you step out, facing east
 Layout.ARMORY = Vector3.new(11.7, 0, 0) -- bat rack, east wall
 Layout.PAY = Vector3.new(0, 0, 8.9) -- payroll terminal, south wall
-Layout.COFFEE = Vector3.new(11.2, 0, 7.4)
+Layout.COFFEE = Vector3.new(11.2, 0, 7.4) -- break-room counter (decor; breaks gather here)
+-- [NEW] buyable machines against the north wall: 1 = vending (chocolate), 2 = coffee
+Layout.MACHINES = { Vector3.new(6.9, 0, -8.75), Vector3.new(9.2, 0, -8.75) }
 Layout.BREAK_SPOTS = {
 	Vector3.new(7.4, 0, 6.6), Vector3.new(8.6, 0, 6.5), Vector3.new(9.8, 0, 6.6), Vector3.new(10.5, 0, 5.6),
 	Vector3.new(10.4, 0, 4.0), Vector3.new(9.0, 0, 5.3), Vector3.new(7.6, 0, 5.4), Vector3.new(9.9, 0, 3.6),

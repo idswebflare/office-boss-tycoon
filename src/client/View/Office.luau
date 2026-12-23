@@ -40,6 +40,10 @@ type DeskView = {
 	face: number,
 	ph: number,
 	stunT: number,
+	eatT: number,
+	sipT: number,
+	lastBt: number,
+	lastCt: number,
 }
 
 export type View = {
@@ -55,6 +59,7 @@ export type View = {
 	gift: Part?,
 	giftPrompt: ProximityPrompt?,
 	bats: { Part },
+	machines: { { ghost: Model, real: Model, prompt: ProximityPrompt, owned: boolean? } },
 	onDesk: (number) -> (),
 }
 
@@ -251,6 +256,68 @@ local function buildRoom(v: View)
 			Material = Enum.Material.Grass, CanCollide = false, Parent = f })
 	end
 
+	-- [NEW] buyable vending + coffee machines (north wall). Unbought = a glowing "for sale" outline.
+	for i = 1, #Config.Treats do
+		local mp = Layout.MACHINES[i]
+		local tr = Config.Treats[i]
+		local w, h = if i == 1 then 4.4 else 3.6, if i == 1 then 7.6 else 6.2
+		local base = L(v, mp.X, h / 2, mp.Z)
+		local real = Build.model("Machine" .. i, f)
+		local body = Build.part({ Name = "Body", Size = Vector3.new(w, h, 2.6), CFrame = base, Color = if i == 1 then Color3.fromHex("c0392b") else Color3.fromHex("2b2f36"),
+			Material = Enum.Material.SmoothPlastic, Parent = real })
+		Build.label(body, Enum.NormalId.Back, if i == 1 then "🍫 SNACKS" else "☕ COFFEE", Color3.new(1, 1, 1))
+		if i == 1 then
+			local glass = Build.part({ Name = "Glass", Size = Vector3.new(w - 1.2, h - 3, 0.1), CFrame = base * CFrame.new(-0.3, 0.4, 1.32), Color = Color3.fromHex("bfe3ff"),
+				Material = Enum.Material.Glass, Transparency = 0.45, CanCollide = false, Parent = real })
+			glass.CastShadow = false
+			local cols = { "f2c14e", "8b4a2b", "e23b3b", "3b82f6" }
+			for r = 1, 4 do
+				for c = 1, 3 do
+					Build.part({ Name = "Snack", Size = Vector3.new(0.7, 0.8, 0.4), CFrame = base * CFrame.new(-1.3 + c * 0.75 - 0.75, h / 2 - 1.6 - r * 1.05, 1.0),
+						Color = Color3.fromHex(cols[(r + c) % 4 + 1]), CanCollide = false, Parent = real })
+				end
+			end
+		else
+			Build.part({ Name = "Spout", Size = Vector3.new(1.4, 0.5, 0.8), CFrame = base * CFrame.new(0, -0.2, 1.5), Color = Color3.fromHex("9aa3ad"),
+				Material = Enum.Material.Metal, CanCollide = false, Parent = real })
+			Build.part({ Name = "Cup", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 0.6, 0.6), CFrame = base * CFrame.new(0, -1.1, 1.5) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Color3.new(1, 1, 1), CanCollide = false, Parent = real })
+			Build.part({ Name = "Light", Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.4, 0.4), CFrame = base * CFrame.new(1.1, 1.6, 1.3), Color = Color3.fromHex("22c55e"),
+				Material = Enum.Material.Neon, CanCollide = false, Parent = real })
+		end
+		local ghost = Build.model("MachineSpot" .. i, f)
+		local gp = Build.part({ Name = "Outline", Size = Vector3.new(w, h, 2.6), CFrame = base, Color = Color3.fromHex("38bdf8"), Material = Enum.Material.ForceField,
+			Transparency = 0.2, CanCollide = false, Parent = ghost })
+		gp.CastShadow = false
+		local sb = Instance.new("SelectionBox")
+		sb.Adornee = gp
+		sb.LineThickness = 0.08
+		sb.Color3 = Color3.fromHex("38bdf8")
+		sb.SurfaceTransparency = 1
+		sb.Parent = gp
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromScale(6, 1.6)
+		bb.StudsOffset = Vector3.new(0, h / 2 + 1, 0)
+		bb.MaxDistance = 60
+		bb.Parent = gp
+		local tl = Instance.new("TextLabel")
+		tl.Size = UDim2.fromScale(1, 1)
+		tl.BackgroundTransparency = 1
+		tl.TextScaled = true
+		tl.Font = Enum.Font.GothamBold
+		tl.TextColor3 = Color3.new(1, 1, 1)
+		tl.TextStrokeTransparency = 0.3
+		tl.Text = tr.emoji .. " " .. tr.machine .. " · Buy"
+		tl.Parent = bb
+		local anchor = Build.part({ Name = "MachinePrompt" .. i, Size = Vector3.new(1, 1, 1), CFrame = L(v, mp.X, 4, mp.Z + 1), Transparency = 1, CanCollide = false, Parent = f })
+		local pr = prompt(anchor, "", "", 9)
+		pr.Triggered:Connect(function()
+			v.onDesk(-4 - i)
+		end)
+		real.Parent = nil
+		v.machines[i] = { ghost = ghost, real = real, prompt = pr, owned = nil }
+	end
+
 	-- security cameras
 	for i = 1, Config.CamCount[v.fi] do
 		local c = Layout.Cams[i]
@@ -285,6 +352,7 @@ function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> ()): View
 		gift = nil,
 		giftPrompt = nil,
 		bats = {},
+		machines = {},
 		onDesk = onDesk,
 	}
 	buildRoom(v)
@@ -315,6 +383,10 @@ function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> ()): View
 			face = 0,
 			ph = 0,
 			stunT = 0,
+			eatT = 0,
+			sipT = 0,
+			lastBt = 1e9,
+			lastCt = 1e9,
 		}
 	end
 	return v
@@ -393,15 +465,20 @@ local function labelFor(d: Economy.Desk, vs: string): string
 	elseif d.br then
 		tag = "💥 Crashed"
 	elseif vs ~= "seat" then
-		tag = if d.ab then "🍔 Lunch" else "☕ Break"
+		tag = if d.ab then "🍔 Lunch" else "💬 Break"
 	elseif d.cm > 0 then
 		tag = "😡"
 	elseif d.slk > 0 then
 		tag = if d.slt then "💤" else "📱"
-	elseif d.bt > 0 then
-		tag = "⚡"
 	elseif d.up >= Config.STRIKE - 2 then
 		tag = "💸 Unpaid"
+	end
+	-- treats you gave them (☕ only ever appears for a coffee you actually brought)
+	if vs == "seat" and d.up < Config.STRIKE and not d.br then
+		local treats = (if d.bt > 0 then "🍫" else "") .. (if (d.ct or 0) > 0 then "☕" else "")
+		if treats ~= "" then
+			tag = if tag ~= "" then tag .. " " .. treats else treats
+		end
 	end
 	if d.nm ~= "" then
 		return if tag ~= "" then d.nm .. " · " .. tag else d.nm
@@ -515,7 +592,7 @@ function Office.update(v: View, dt: number, t: number)
 			end
 		end
 		if dv.vs == "idle" then
-			kind = "cup"
+			kind = if d.ab then "burger" else "chat"
 			local da = math.atan2(math.sin(dv.face - dv.yaw), math.cos(dv.face - dv.yaw))
 			dv.yaw += da * math.min(1, dt * 3)
 		end
@@ -533,13 +610,43 @@ function Office.update(v: View, dt: number, t: number)
 				kind = "angry"
 			elseif d.slk > 0 then
 				kind = if d.slt then "sleep" else "phone"
-			elseif d.w == "it" and not anyBroken then
-				kind = "sip"
+			elseif dv.eatT > 0 then
+				kind = "eat"
+			elseif (d.ct or 0) > 0 and (dv.sipT > 0 or (t + j * 3.1) % 14 < 2.6) then
+				kind = "sip" -- the coffee you brought, sipped now and then
 			end
 		end
+		-- a treat just arrived (its timer jumped up): eat / sip it straight away
+		if d.bt > dv.lastBt + 5 then
+			dv.eatT = 5
+		end
+		if (d.ct or 0) > dv.lastCt + 5 then
+			dv.sipT = 4
+		end
+		dv.lastBt, dv.lastCt = d.bt, d.ct or 0
+		dv.eatT = math.max(0, dv.eatT - dt)
+		dv.sipT = math.max(0, dv.sipT - dt)
 		local root = v.lcf * CFrame.new(dv.pos.X * M, 0.2, dv.pos.Z * M) * CFrame.Angles(0, dv.yaw, 0)
 		Worker.update(rig, root, kind, t + j * 1.37, dt, dv.ph, dv.stunT > 0)
 		rig.labelText.Text = labelFor(d, dv.vs)
+	end
+
+	-- machines: bought or still a "for sale" outline
+	for i, mv in ipairs(v.machines) do
+		local owned = bit32.btest(f.mc or 0, if i == 1 then 1 else 2)
+		if mv.owned ~= owned then
+			mv.owned = owned
+			mv.real.Parent = if owned then v.folder else nil
+			mv.ghost.Parent = if owned then nil else v.folder
+		end
+		local tr = Config.Treats[i]
+		if owned then
+			mv.prompt.ActionText = "Get " .. tr.emoji
+			mv.prompt.ObjectText = string.format("%s · %d 🪙 each", tr.machine, tr.price)
+		else
+			mv.prompt.ActionText = "Buy " .. tr.machine
+			mv.prompt.ObjectText = Format.num(Economy.machineCost(v.fi, i)) .. " 🪙"
+		end
 	end
 
 	-- bats on the rack

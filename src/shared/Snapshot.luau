@@ -14,7 +14,7 @@ for i, k in ipairs(Config.RoleOrder) do
 end
 
 local F = {
-	br = 1, slk = 2, slt = 4, aw = 8, ab = 16, cm = 32, stun = 64, bt = 128, sl = 256, sk = 512, treated = 1024,
+	br = 1, slk = 2, slt = 4, aw = 8, ab = 16, cm = 32, stun = 64, bt = 128, sl = 256, sk = 512, ct = 1024,
 }
 Snapshot.Flags = F
 
@@ -30,8 +30,11 @@ local function encDesk(S: Economy.State, d: Economy.Desk): { any }
 	if d.bt > 0 then f += F.bt end
 	if d.sl > 0 then f += F.sl end
 	if d.sk then f += F.sk end
-	if d.rd == S.day then f += F.treated end
-	return { if d.o then 1 else 0, if d.w then ROLE_IDX[d.w] else 0, f, math.floor(d.up * 100) / 100, d.hk, d.nm, d.fx }
+	if (d.ct or 0) > 0 then f += F.ct end
+	return {
+		if d.o then 1 else 0, if d.w then ROLE_IDX[d.w] else 0, f, math.floor(d.up * 100) / 100, d.hk, d.nm, d.fx,
+		math.ceil(d.bt), math.ceil(d.ct or 0),
+	}
 end
 
 export type Extra = {
@@ -48,7 +51,7 @@ export type Extra = {
 function Snapshot.encode(S: Economy.State, curFloor: number?, extra: Extra): { [string]: any }
 	local floors = {}
 	for fi, f in ipairs(S.fl) do
-		local entry: { any } = { if f.u then 1 else 0, math.floor(f.st * 10) / 10 }
+		local entry: { any } = { if f.u then 1 else 0, math.floor(f.st * 10) / 10, false, f.mc or 0 }
 		if f.u and (extra.full or fi == curFloor) then
 			local ds = {}
 			for j, d in ipairs(f.d) do
@@ -71,6 +74,7 @@ function Snapshot.encode(S: Economy.State, curFloor: number?, extra: Extra): { [
 		nn = S.nn,
 		bk = S.bk,
 		pt = S.pt,
+		tray = S.tray,
 		f10 = S.f10 or false,
 		ph = S.ph,
 		set = S.set,
@@ -82,7 +86,7 @@ end
 -- Merge a snapshot into the client's State-shaped mirror (keeps desks of floors not included).
 function Snapshot.apply(mirror: any, snap: { [string]: any }): any
 	mirror = mirror or Economy.fresh()
-	for _, k in ipairs({ "coins", "best", "sal", "bat", "eq", "day", "tm", "ot", "nn", "bk", "pt", "ph", "set" }) do
+	for _, k in ipairs({ "coins", "best", "sal", "bat", "eq", "day", "tm", "ot", "nn", "bk", "pt", "ph", "set", "tray" }) do
 		mirror[k] = snap[k]
 	end
 	mirror.hr = if snap.hr then { up = snap.hr[1], sk = snap.hr[2] } else nil
@@ -91,6 +95,7 @@ function Snapshot.apply(mirror: any, snap: { [string]: any }): any
 		local f = mirror.fl[fi]
 		f.u = e[1] == 1
 		f.st = e[2]
+		f.mc = e[4] or 0
 		local ds = e[3]
 		if ds then
 			for j, a in ipairs(ds) do
@@ -105,10 +110,10 @@ function Snapshot.apply(mirror: any, snap: { [string]: any }): any
 				d.ab = bit32.btest(fl, F.ab)
 				d.cm = if bit32.btest(fl, F.cm) then 1 else 0
 				d.stun = if bit32.btest(fl, F.stun) then 1 else 0
-				d.bt = if bit32.btest(fl, F.bt) then 1 else 0
+				d.bt = a[8] or 0
+				d.ct = a[9] or 0
 				d.sl = if bit32.btest(fl, F.sl) then 1 else 0
 				d.sk = bit32.btest(fl, F.sk)
-				d.rd = if bit32.btest(fl, F.treated) then mirror.day else -1
 				d.up = a[4]
 				d.hk = a[5]
 				d.nm = a[6]

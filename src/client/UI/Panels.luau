@@ -74,6 +74,61 @@ local function open(key: string, title: string)
 	end)
 end
 
+-- ===== [NEW] vending / coffee machine =====
+renderers.machine = function(a)
+	local S = Store.S
+	local i = a.i
+	local tr = Config.Treats[i]
+	local fi = a.fi
+	local owned = bit32.btest(S.fl[fi].mc or 0, if i == 1 then 1 else 2)
+	open("machine" .. i, tr.emoji .. " " .. tr.machine)
+	local rows: { Kit.Row } = {}
+	local size = Economy.traySize(S)
+	local onTray = S.tray.n[1] + S.tray.n[2]
+	if not owned then
+		local c = Economy.machineCost(fi, i)
+		table.insert(rows, {
+			key = "buy",
+			title = "Buy a " .. tr.machine .. " for Floor " .. fi,
+			sub = string.format("Then grab %s for %d 🪙 each and give them to workers: +%d%% output for %d min.", tr.emoji, tr.price,
+				math.floor((tr.m - 1) * 100 + 0.5), tr.t // 60),
+			order = 1,
+			buttons = { btn(fmt(c) .. " 🪙", S.coins >= c, function()
+				buy(c, "BuyMachine", i)
+			end) },
+		})
+	else
+		table.insert(rows, {
+			key = "take",
+			title = string.format("%s %s · %d 🪙 each", tr.emoji, tr.name, tr.price),
+			sub = string.format("Your tray: %d/%d (🍫 %d · ☕ %d). Walk to a worker and tap Give.", onTray, size, S.tray.n[1], S.tray.n[2]),
+			order = 1,
+			buttons = {
+				btn("Take 1", onTray < size and S.coins >= tr.price, function()
+					act("TakeTreat", i, 1)
+				end, C.good),
+				btn("Fill tray", onTray < size and S.coins >= tr.price, function()
+					act("TakeTreat", i, "fill")
+				end, C.blue),
+			},
+		})
+	end
+	local tc = Economy.trayCost(S)
+	table.insert(rows, {
+		key = "tray",
+		title = "🍽️ Tray: carries " .. size,
+		sub = if tc then "Upgrade to carry " .. Config.Trays[S.tray.lv + 1] .. " treats at once (for every floor)." else "Biggest tray already!",
+		order = 2,
+		buttons = { btn(if tc then fmt(tc) .. " 🪙" else "Max", tc ~= nil and S.coins >= (tc or 0), function()
+			if tc then
+				buy(tc, "UpgradeTray", i)
+			end
+		end) },
+	})
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
 -- ===== hire =====
 renderers.hire = function(a)
 	local S = Store.S
@@ -136,7 +191,7 @@ renderers.worker = function(a)
 	elseif d.br then
 		status = "💥 PC crashed"
 	elseif d.aw > 0 then
-		status = if d.ab then "🍔 On lunch" else "☕ On a break"
+		status = if d.ab then "🍔 On lunch" else "💬 On a short break"
 	elseif d.slk > 0 then
 		status = if d.slt then "💤 Asleep at the desk" else "📱 On their phone"
 	elseif d.cm > 0 then
@@ -161,16 +216,16 @@ renderers.worker = function(a)
 		},
 	}
 	for i, tr in ipairs(Config.Treats) do
-		local c = Economy.treatCost(S, fi, d, i)
-		local given = d.rd == S.day
+		local left = math.ceil(if i == 1 then d.bt else (d.ct or 0))
+		local have = S.tray.n[i]
 		table.insert(rows, {
 			key = "treat" .. i,
-			title = tr.emoji .. " " .. tr.name,
-			sub = string.format("x%.2f output for %ds · once per worker per day", tr.m, tr.t),
+			title = tr.emoji .. " " .. tr.name .. (if left > 0 then string.format(" · %d:%02d left", left // 60, left % 60) else ""),
+			sub = string.format("+%d%% output for %d min. On your tray: %d. Get them from the %s.", math.floor((tr.m - 1) * 100 + 0.5), tr.t // 60, have, tr.machine),
 			order = 2 + i,
-			buttons = { btn(if given then "Had one today" else fmt(c) .. " 🪙", not given and S.coins >= c, function()
-				buy(c, "Treat", fi, j, i)
-			end) },
+			buttons = { btn(if left > 0 then "Top up" else "Give", have > 0, function()
+				act("GiveTreat", fi, j, i)
+			end, C.good) },
 		})
 	end
 	local nc = Economy.nameCost(S)
@@ -328,7 +383,7 @@ local function upgrades(onlyBats: boolean)
 			buttons = { b },
 		})
 	end
-	table.insert(rows, { key = "hbat", title = "Bonk tools", sub = "Bonks give coins (x3 on slackers). Bonking hard workers near cameras or HR costs a small fine.", header = true, order = 20 })
+	table.insert(rows, { key = "hbat", title = "Bonk tools", sub = "Bonk a slacker to get them back to work and earn a share of the floor's income. Bonking hard workers pays 10% but stresses them out.", header = true, order = 20 })
 	for i, b in ipairs(Config.Bats) do
 		local spec
 		if i <= S.bat then
@@ -345,7 +400,7 @@ local function upgrades(onlyBats: boolean)
 		table.insert(rows, {
 			key = "bat" .. i,
 			title = b.name,
-			sub = string.format("+%s per bonk · +%g%% of floor income", fmt(b.b), b.p * 100),
+			sub = string.format("Slacker bonk: %g%% of the floor's income per second", b.slack * 100),
 			order = 20 + i,
 			active = i == S.eq,
 			buttons = { spec },
