@@ -14,6 +14,7 @@ local Build = require(Shared.Build)
 
 local Store = require(script.Parent.Parent.Store)
 local Worker = require(script.Parent.Worker)
+local Machines = require(script.Parent.Machines)
 
 local Office = {}
 
@@ -256,59 +257,59 @@ local function buildRoom(v: View)
 		v.onDesk(-3)
 	end)
 
-	-- coffee corner + plants
-	Build.part({ Name = "Counter", Size = Vector3.new(6, 3, 2.4), CFrame = L(v, Layout.COFFEE.X, 1.5, Layout.COFFEE.Z), Color = Color3.fromHex("eceae4"),
-		Material = Enum.Material.Marble, Parent = f })
-	Build.part({ Name = "CoffeeMachine", Size = Vector3.new(1.4, 1.8, 1.2), CFrame = L(v, Layout.COFFEE.X, 3.9, Layout.COFFEE.Z), Color = DCOL.dark,
-		Material = Enum.Material.Metal, Parent = f })
+	-- coffee bar along the east wall (far right corner): cabinets, marble top, tiled splashback
+	do
+		local cx, cz, len = Layout.COFFEE.X, Layout.COFFEE.Z, 9.6
+		Build.part({ Name = "CounterBase", Size = Vector3.new(2.6, 2.9, len), CFrame = L(v, cx, 1.45, cz), Color = Color3.fromHex("f1ece3"), Material = Enum.Material.Wood, Parent = f })
+		for k = -1, 1 do
+			Build.part({ Name = "DoorLine", Size = Vector3.new(0.05, 2.3, 0.06), CFrame = L(v, cx - 0.44, 1.45, cz + k * len / 4 / M), Color = Color3.fromHex("cfc6b8"),
+				CanCollide = false, Parent = f })
+		end
+		for k = 0, 3 do
+			Build.part({ Name = "Handle", Size = Vector3.new(0.08, 0.6, 0.1), CFrame = L(v, cx - 0.45, 2.3, cz + (-len / 2 + len / 8 + k * len / 4) / M + 0.12),
+				Color = Color3.fromHex("8f969d"), Material = Enum.Material.Metal, CanCollide = false, Parent = f })
+		end
+		Build.part({ Name = "CounterTop", Size = Vector3.new(2.9, 0.2, len + 0.3), CFrame = L(v, cx - 0.04, 3.0, cz), Color = Color3.fromHex("ebe8e2"), Material = Enum.Material.Marble, Parent = f })
+		Build.part({ Name = "Splashback", Size = Vector3.new(0.1, 2.6, len + 0.3), CFrame = L(v, Layout.HALF_W - 0.27, 4.4, cz), Color = Color3.fromHex("dce6ea"), Material = Enum.Material.Tile,
+			CanCollide = false, Parent = f })
+		-- cups, sugar and a napkin box at the far end
+		for k = 0, 2 do
+			Build.part({ Name = "CupStack", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.9, 0.45, 0.45),
+				CFrame = L(v, cx - 0.05, 3.1 + 0.45, cz - 1.25 + k * 0.17) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.new(1, 1, 1), CanCollide = false, Parent = f })
+		end
+		Build.part({ Name = "SugarJar", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.7, 0.55, 0.55), CFrame = L(v, cx + 0.1, 3.45, cz - 0.62) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromHex("e8f4ff"), Material = Enum.Material.Glass, Transparency = 0.3, CanCollide = false, Parent = f })
+		Build.part({ Name = "Napkins", Size = Vector3.new(0.6, 0.5, 0.9), CFrame = L(v, cx + 0.05, 3.35, cz - 0.95), Color = Color3.fromHex("c98b5a"), CanCollide = false, Parent = f })
+	end
 	for _, c in ipairs({ { -11, -8.6 }, { 11, -8.6 }, { -11, 8.6 }, { 6.2, 8.6 } }) do
 		Build.part({ Name = "Pot", Size = Vector3.new(1.6, 1.6, 1.6), CFrame = L(v, c[1], 0.8, c[2]), Color = DCOL.pot, Material = Enum.Material.Slate, Parent = f })
 		Build.part({ Name = "Plant", Shape = Enum.PartType.Ball, Size = Vector3.new(2.6, 2.6, 2.6), CFrame = L(v, c[1], 2.6, c[2]), Color = DCOL.plant,
 			Material = Enum.Material.Grass, CanCollide = false, Parent = f })
 	end
 
-	-- [NEW] buyable vending + coffee machines (north wall). Unbought = a glowing "for sale" outline.
+	-- [NEW] buyable machines. Unbought = a glowing "for sale" outline in the same spot.
 	for i = 1, #Config.Treats do
-		local mp = Layout.MACHINES[i]
+		local mp, face = Layout.MACHINES[i], Layout.MACHINE_FACE[i]
 		local tr = Config.Treats[i]
-		local w, h = if i == 1 then 4.4 else 3.6, if i == 1 then 7.6 else 6.2
-		local base = L(v, mp.X, h / 2, mp.Z)
-		local real = Build.model("Machine" .. i, f)
-		local body = Build.part({ Name = "Body", Size = Vector3.new(w, h, 2.6), CFrame = base, Color = if i == 1 then Color3.fromHex("c0392b") else Color3.fromHex("2b2f36"),
-			Material = Enum.Material.SmoothPlastic, Parent = real })
-		Build.label(body, Enum.NormalId.Back, if i == 1 then "🍫 SNACKS" else "☕ COFFEE", Color3.new(1, 1, 1))
-		if i == 1 then
-			local glass = Build.part({ Name = "Glass", Size = Vector3.new(w - 1.2, h - 3, 0.1), CFrame = base * CFrame.new(-0.3, 0.4, 1.32), Color = Color3.fromHex("bfe3ff"),
-				Material = Enum.Material.Glass, Transparency = 0.45, CanCollide = false, Parent = real })
-			glass.CastShadow = false
-			local cols = { "f2c14e", "8b4a2b", "e23b3b", "3b82f6" }
-			for r = 1, 4 do
-				for c = 1, 3 do
-					Build.part({ Name = "Snack", Size = Vector3.new(0.7, 0.8, 0.4), CFrame = base * CFrame.new(-1.3 + c * 0.75 - 0.75, h / 2 - 1.6 - r * 1.05, 1.0),
-						Color = Color3.fromHex(cols[(r + c) % 4 + 1]), CanCollide = false, Parent = real })
-				end
-			end
-		else
-			Build.part({ Name = "Spout", Size = Vector3.new(1.4, 0.5, 0.8), CFrame = base * CFrame.new(0, -0.2, 1.5), Color = Color3.fromHex("9aa3ad"),
-				Material = Enum.Material.Metal, CanCollide = false, Parent = real })
-			Build.part({ Name = "Cup", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 0.6, 0.6), CFrame = base * CFrame.new(0, -1.1, 1.5) * CFrame.Angles(0, 0, math.rad(90)),
-				Color = Color3.new(1, 1, 1), CanCollide = false, Parent = real })
-			Build.part({ Name = "Light", Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.4, 0.4), CFrame = base * CFrame.new(1.1, 1.6, 1.3), Color = Color3.fromHex("22c55e"),
-				Material = Enum.Material.Neon, CanCollide = false, Parent = real })
-		end
+		local y = if i == 2 then Layout.COUNTER_TOP else 0
+		local pos = Layout.toWorld(v.lcf, mp.X, y, mp.Z)
+		local base = CFrame.lookAt(pos, pos + v.lcf:VectorToWorldSpace(face))
+		local real = if i == 1 then Machines.vending(f, base) else Machines.coffee(f, base)
+		local size = if i == 1 then Machines.VENDING_SIZE else Machines.COFFEE_SIZE
+		local cxo = if i == 1 then 0 else Machines.COFFEE_CENTER_X
 		local ghost = Build.model("MachineSpot" .. i, f)
-		local gp = Build.part({ Name = "Outline", Size = Vector3.new(w, h, 2.6), CFrame = base, Color = Color3.fromHex("38bdf8"), Material = Enum.Material.ForceField,
-			Transparency = 0.2, CanCollide = false, Parent = ghost })
+		local gp = Build.part({ Name = "Outline", Size = size, CFrame = base * CFrame.new(cxo, size.Y / 2, 0), Color = Color3.fromHex("38bdf8"),
+			Material = Enum.Material.ForceField, Transparency = 0.2, CanCollide = false, Parent = ghost })
 		gp.CastShadow = false
 		local sb = Instance.new("SelectionBox")
 		sb.Adornee = gp
-		sb.LineThickness = 0.08
+		sb.LineThickness = 0.06
 		sb.Color3 = Color3.fromHex("38bdf8")
 		sb.SurfaceTransparency = 1
 		sb.Parent = gp
 		local bb = Instance.new("BillboardGui")
 		bb.Size = UDim2.fromScale(6, 1.6)
-		bb.StudsOffset = Vector3.new(0, h / 2 + 1, 0)
+		bb.StudsOffset = Vector3.new(0, size.Y / 2 + 1, 0)
 		bb.MaxDistance = 60
 		bb.Parent = gp
 		local tl = Instance.new("TextLabel")
@@ -320,7 +321,8 @@ local function buildRoom(v: View)
 		tl.TextStrokeTransparency = 0.3
 		tl.Text = tr.emoji .. " " .. tr.machine .. " · Buy"
 		tl.Parent = bb
-		local anchor = Build.part({ Name = "MachinePrompt" .. i, Size = Vector3.new(1, 1, 1), CFrame = L(v, mp.X, 4, mp.Z + 1), Transparency = 1, CanCollide = false, Parent = f })
+		local anchor = Build.part({ Name = "MachinePrompt" .. i, Size = Vector3.new(1, 1, 1), CFrame = base * CFrame.new(cxo, 4 - y, -size.Z / 2 - 1.5),
+			Transparency = 1, CanCollide = false, Parent = f })
 		local pr = prompt(anchor, "", "", 9)
 		pr.Triggered:Connect(function()
 			v.onDesk(-4 - i)

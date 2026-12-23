@@ -65,11 +65,15 @@ Layout.ELEVATOR = Vector3.new(-11.6, 0, 0) -- doors in the west wall
 Layout.ARRIVE = Vector3.new(-10.3, 0, 0) -- where you step out, facing east
 Layout.ARMORY = Vector3.new(11.7, 0, 0) -- bat rack, east wall
 Layout.PAY = Vector3.new(0, 0, 8.9) -- payroll terminal, south wall
-Layout.COFFEE = Vector3.new(11.2, 0, 7.4) -- break-room counter (decor; breaks gather here)
--- [NEW] buyable machines against the north wall: 1 = vending (chocolate), 2 = coffee
-Layout.MACHINES = { Vector3.new(6.9, 0, -8.75), Vector3.new(9.2, 0, -8.75) }
+Layout.COFFEE = Vector3.new(11.32, 0, 7.05) -- coffee-bar counter along the east wall (breaks gather here)
+-- [NEW] buyable machines (centre of the machine on the floor / counter) and the way each one faces.
+-- 1 = vending machine on the elevator wall, to your right as you step out
+-- 2 = espresso machine on the coffee-bar counter in the far right corner
+Layout.MACHINES = { Vector3.new(-11.25, 0, 3.4), Vector3.new(11.4, 0, 7.75) }
+Layout.MACHINE_FACE = { Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0) }
+Layout.COUNTER_TOP = 3.1 -- studs
 Layout.BREAK_SPOTS = {
-	Vector3.new(7.4, 0, 6.6), Vector3.new(8.6, 0, 6.5), Vector3.new(9.8, 0, 6.6), Vector3.new(10.5, 0, 5.6),
+	Vector3.new(7.4, 0, 6.6), Vector3.new(8.6, 0, 6.5), Vector3.new(9.8, 0, 6.6), Vector3.new(10.1, 0, 5.6),
 	Vector3.new(10.4, 0, 4.0), Vector3.new(9.0, 0, 5.3), Vector3.new(7.6, 0, 5.4), Vector3.new(9.9, 0, 3.6),
 }
 Layout.AISLE_Z = 4.6 -- open aisle south of the last desk row
