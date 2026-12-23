@@ -186,7 +186,9 @@ renderers.worker = function(a)
 	local role = Config.Roles[d.w]
 	open("worker" .. fi .. ":" .. j, (if d.nm ~= "" then d.nm .. " · " else "") .. role.name)
 	local status = "Working"
-	if d.up >= Config.STRIKE then
+	if (d.ms or 0) > 0 then
+		status = "🏃 Ran off into the city! Catch them by the fountain, or they'll be back in a few minutes"
+	elseif d.up >= Config.STRIKE then
 		status = "🪧 On strike"
 	elseif d.br then
 		status = "💥 PC crashed"
@@ -659,6 +661,42 @@ renderers.visitfloors = function()
 			Panels.close()
 		end, C.blue) } })
 	end
+	Kit.rows(rows)
+	Kit.footer({})
+end
+
+-- ===== [NEW] daily missions =====
+renderers.missions = function()
+	local S, x = Store.S, Store.x
+	open("missions", "🎯 Daily missions")
+	local rows: { Kit.Row } = {
+		{ key = "info", title = "3 new missions every day", sub = "Rewards are minutes of your income, so they stay worth it on every floor.", order = 0 },
+	}
+	if S.mis and S.mis.day > 0 then
+		for k, idx in ipairs(Economy.missionsFor(me.UserId, S.mis.day)) do
+			local m = Config.Missions[idx]
+			local p, claimed = S.mis.p[k], S.mis.c[k]
+			local done = p >= m.n
+			local reward = Economy.missionReward(idx, (x and x.cps) or 0)
+			table.insert(rows, {
+				key = "m" .. k,
+				title = (if claimed then "✅ " elseif done then "🎉 " else "🎯 ") .. Economy.missionText(idx),
+				sub = string.format("%d / %d · reward %s 🪙", p, m.n, fmt(reward)),
+				order = k,
+				active = done and not claimed,
+				buttons = { btn(if claimed then "Claimed" elseif done then "Claim" else string.format("%d/%d", p, m.n), done and not claimed, function()
+					act("ClaimMission", k)
+				end, C.good) },
+			})
+		end
+	end
+	table.insert(rows, {
+		key = "city",
+		title = "⛲ City events",
+		sub = string.format("Fountain: stand on the gold ring to donate 1 🪙 every %ds. At %d, everyone gets x%d income for %d min + a coin shower. 🏃 Runaway interns appear every few minutes: catch one for a reward!",
+			Config.Fountain.every, Config.Fountain.goal, Config.Fountain.boost, Config.Fountain.boostTime // 60),
+		order = 10,
+	})
 	Kit.rows(rows)
 	Kit.footer({})
 end

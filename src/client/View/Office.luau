@@ -27,6 +27,7 @@ type DeskView = {
 	owned: boolean?,
 	anchor: Part,
 	prompt: ProximityPrompt,
+	missing: BillboardGui,
 	give: { ProximityPrompt }, -- [NEW] "Give 🍫" / "Give ☕" right on the worker while you carry one
 	screen: Frame?,
 	screenText: TextLabel?,
@@ -162,6 +163,7 @@ local SCREENS: { [string]: { Color3 | string } } = {
 	vid = { Color3.fromHex("c4302b"), "▶ CatTube" },
 	tick = { Color3.fromHex("0f3d2e"), "TICKET #" },
 	code = { Color3.fromHex("0b1220"), "</> deploying..." },
+	brb = { Color3.fromHex("3b2a05"), "brb 🏃" },
 }
 
 local function setScreen(dv: DeskView, key: string, j: number)
@@ -381,6 +383,21 @@ function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> (), opts: 
 		pr.Triggered:Connect(function()
 			v.onDesk(j)
 		end)
+		local miss = Instance.new("BillboardGui")
+		miss.Size = UDim2.fromScale(5, 1.3)
+		miss.StudsOffset = Vector3.new(0, 2.5, 0)
+		miss.MaxDistance = 70
+		miss.Enabled = false
+		miss.Parent = anchor
+		local ml = Instance.new("TextLabel")
+		ml.Size = UDim2.fromScale(1, 1)
+		ml.BackgroundTransparency = 1
+		ml.TextScaled = true
+		ml.Font = Enum.Font.GothamBold
+		ml.TextColor3 = Color3.fromHex("ffd84d")
+		ml.TextStrokeTransparency = 0.3
+		ml.Text = "❓ Missing!"
+		ml.Parent = miss
 		local give = {}
 		for i, tr in ipairs(Config.Treats) do
 			local gp = prompt(anchor, "Give " .. tr.emoji, tr.name, 9)
@@ -399,6 +416,7 @@ function Office.build(plotCF: CFrame, fi: number, onDesk: (number) -> (), opts: 
 			owned = nil,
 			anchor = anchor,
 			prompt = pr,
+			missing = miss,
 			give = give,
 			screen = nil,
 			screenText = nil,
@@ -538,7 +556,7 @@ function Office.update(v: View, dt: number, t: number)
 		-- prompt text
 		local pr = dv.prompt
 		pr.Enabled = not v.viewOnly
-		local canTake = not v.viewOnly and d.w ~= nil and d.aw <= 0 and not d.br and d.up < Config.STRIKE
+		local canTake = not v.viewOnly and d.w ~= nil and d.aw <= 0 and not d.br and d.up < Config.STRIKE and (d.ms or 0) <= 0
 		for i, gp in ipairs(dv.give) do
 			local have = if v.viewOnly then 0 else (Store.S.tray.n[i] or 0)
 			gp.Enabled = canTake and have > 0
@@ -585,7 +603,9 @@ function Office.update(v: View, dt: number, t: number)
 		if d.o and d.br then
 			scr = "bsod"
 		elseif d.w then
-			if d.up >= Config.STRIKE then
+			if (d.ms or 0) > 0 then
+				scr = "brb"
+			elseif d.up >= Config.STRIKE then
 				scr = "strike"
 			elseif dv.vs ~= "seat" then
 				scr = "lock"
@@ -602,7 +622,18 @@ function Office.update(v: View, dt: number, t: number)
 		setScreen(dv, scr, j)
 
 		local rig = dv.rig
-		if not rig then
+		-- [NEW] runaway intern: their chair is empty and the desk says so
+		local missing = d.w ~= nil and (d.ms or 0) > 0
+		if dv.missing.Enabled ~= missing then
+			dv.missing.Enabled = missing
+		end
+		if rig then
+			local want = if missing then nil else dv.model
+			if rig.model.Parent ~= want then
+				rig.model.Parent = want
+			end
+		end
+		if not rig or missing then
 			continue
 		end
 		local away = d.aw > 0

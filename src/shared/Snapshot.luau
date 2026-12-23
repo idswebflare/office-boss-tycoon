@@ -14,7 +14,7 @@ for i, k in ipairs(Config.RoleOrder) do
 end
 
 local F = {
-	br = 1, slk = 2, slt = 4, aw = 8, ab = 16, cm = 32, stun = 64, bt = 128, sl = 256, sk = 512, ct = 1024,
+	br = 1, slk = 2, slt = 4, aw = 8, ab = 16, cm = 32, stun = 64, bt = 128, sl = 256, sk = 512, ct = 1024, ms = 2048,
 }
 Snapshot.Flags = F
 
@@ -31,6 +31,7 @@ local function encDesk(S: Economy.State, d: Economy.Desk): { any }
 	if d.sl > 0 then f += F.sl end
 	if d.sk then f += F.sk end
 	if (d.ct or 0) > 0 then f += F.ct end
+	if (d.ms or 0) > 0 then f += F.ms end
 	return {
 		if d.o then 1 else 0, if d.w then ROLE_IDX[d.w] else 0, f, math.floor(d.up * 100) / 100, d.hk, d.nm, d.fx,
 		math.ceil(d.bt), math.ceil(d.ct or 0),
@@ -75,6 +76,7 @@ function Snapshot.encode(S: Economy.State, curFloor: number?, extra: Extra): { [
 		bk = S.bk,
 		pt = S.pt,
 		tray = S.tray,
+		mis = S.mis,
 		f10 = S.f10 or false,
 		ph = S.ph,
 		set = S.set,
@@ -86,7 +88,7 @@ end
 -- Merge a snapshot into the client's State-shaped mirror (keeps desks of floors not included).
 function Snapshot.apply(mirror: any, snap: { [string]: any }): any
 	mirror = mirror or Economy.fresh()
-	for _, k in ipairs({ "coins", "best", "sal", "bat", "eq", "day", "tm", "ot", "nn", "bk", "pt", "ph", "set", "tray" }) do
+	for _, k in ipairs({ "coins", "best", "sal", "bat", "eq", "day", "tm", "ot", "nn", "bk", "pt", "ph", "set", "tray", "mis" }) do
 		mirror[k] = snap[k]
 	end
 	mirror.hr = if snap.hr then { up = snap.hr[1], sk = snap.hr[2] } else nil
@@ -112,6 +114,7 @@ function Snapshot.apply(mirror: any, snap: { [string]: any }): any
 				d.stun = if bit32.btest(fl, F.stun) then 1 else 0
 				d.bt = a[8] or 0
 				d.ct = a[9] or 0
+				d.ms = if bit32.btest(fl, F.ms) then 1 else 0
 				d.sl = if bit32.btest(fl, F.sl) then 1 else 0
 				d.sk = bit32.btest(fl, F.sk)
 				d.up = a[4]

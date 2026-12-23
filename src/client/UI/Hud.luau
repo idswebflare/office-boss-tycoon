@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Economy = require(Shared.Economy)
 local Format = require(Shared.Format)
 local DayCycle = require(Shared.DayCycle)
 
@@ -41,6 +42,9 @@ local coinsL: TextLabel
 local cpsL: TextLabel
 local dayL: TextLabel
 local floorL: TextLabel
+local boostL: TextLabel
+local missB: TextButton
+local cityState = game:GetService("ReplicatedStorage"):WaitForChild("CityState", 30)
 local otL: TextLabel
 local dailyB: TextButton
 
@@ -89,6 +93,15 @@ function Hud.build(openPanel: (string) -> ())
 	dailyB.Size = UDim2.new(1, 0, 0, 36)
 	dailyB.TextSize = 15
 	dailyB.Visible = false
+	boostL = Kit.text(card, "", 14, Color3.fromHex("ffd84d"), true)
+	boostL.LayoutOrder = 5
+	missB = Kit.button(card, "🎯 Mission reward ready!", C.gold, function()
+		openPanel("missions")
+	end)
+	missB.LayoutOrder = 7
+	missB.Size = UDim2.new(1, 0, 0, 36)
+	missB.TextSize = 15
+	missB.Visible = false
 
 	local menu = Instance.new("Frame")
 	menu.Name = "Menu"
@@ -105,7 +118,7 @@ function Hud.build(openPanel: (string) -> ())
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = menu
 	local function layoutMenu()
-		local n = 7
+		local n = 8
 		local size = Kit.logical()
 		local reserve = if UserInputService.TouchEnabled then 175 else 30
 		local rows = math.clamp(math.floor((size.Y - 12 - reserve + 8) / 70), 2, n)
@@ -121,6 +134,7 @@ function Hud.build(openPanel: (string) -> ())
 		{ "💵", "Upgrades", "upgrades" },
 		{ "🛗", "Floors", "floors" },
 		{ "👑", "Penthouse", "penthouse" },
+		{ "🎯", "Missions", "missions" },
 		{ "🏆", "Ranks", "ranks" },
 		{ "⚙️", "Settings", "settings" },
 	}) do
@@ -214,6 +228,22 @@ function Hud.update()
 	end
 	otL.Text = if S.ot > 0 then string.format("⚡ Overtime x2 · %ds", math.ceil(S.ot)) else ""
 	otL.Visible = S.ot > 0
+	-- [NEW] fountain boost banner + missions ready
+	local bu = if cityState then (cityState:GetAttribute("BoostUntil") or 0) :: number else 0
+	local left = bu - workspace:GetServerTimeNow()
+	boostL.Visible = left > 0
+	if left > 0 then
+		boostL.Text = string.format("⛲ Fountain boost x%d · %d:%02d", Config.Fountain.boost, math.ceil(left) // 60, math.ceil(left) % 60)
+	end
+	local ready = false
+	if S.mis and S.mis.day > 0 then
+		for k, idx in ipairs(Economy.missionsFor(Players.LocalPlayer.UserId, S.mis.day)) do
+			if not S.mis.c[k] and S.mis.p[k] >= Config.Missions[idx].n then
+				ready = true
+			end
+		end
+	end
+	missB.Visible = ready
 end
 
 return Hud

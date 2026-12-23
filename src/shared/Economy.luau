@@ -23,6 +23,7 @@ export type Desk = {
 	sk: boolean, -- strike announced
 	bt: number, -- chocolate boost timer
 	ct: number, -- coffee boost timer
+	ms: number, -- [NEW] ran off into the city (runaway intern), seconds until they come back
 	bm: number, -- (unused, kept for old saves)
 	rd: number, -- (unused, kept for old saves)
 	stun: number,
@@ -57,6 +58,7 @@ export type State = {
 	receipts: { string }?,
 	daily: { last: number, streak: number },
 	tray: { lv: number, n: { number } }, -- tray level and how many of each treat you carry
+	mis: { day: number, p: { number }, c: { boolean } }, -- today's missions: progress, claimed
 }
 
 local Economy = {}
@@ -80,6 +82,7 @@ function Economy.newDesk(owned: boolean): Desk
 		sk = false,
 		bt = 0,
 		ct = 0,
+		ms = 0,
 		bm = 1,
 		rd = 0,
 		stun = 0,
@@ -122,6 +125,7 @@ function Economy.fresh(): State
 		hrStart = Config.HR_AT_START,
 		daily = { last = 0, streak = 0 },
 		tray = { lv = 1, n = { 0, 0 } },
+		mis = { day = 0, p = { 0, 0, 0 }, c = { false, false, false } },
 	}
 end
 
@@ -135,6 +139,9 @@ function Economy.migrate(s: any): State
 		if s[k] == nil and k ~= "hr" and k ~= "f10" and k ~= "hrStart" then
 			s[k] = v
 		end
+	end
+	if type(s.mis) ~= "table" or type(s.mis.p) ~= "table" then
+		s.mis = base.mis
 	end
 	if type(s.tray) ~= "table" or type(s.tray.n) ~= "table" then
 		s.tray = base.tray
@@ -150,6 +157,7 @@ function Economy.migrate(s: any): State
 					d[k] = v
 				end
 			end
+			d.ms = 0 -- a runaway intern is always back at their desk after a rejoin
 		end
 	end
 	s.ph.o = s.ph.o or {}
@@ -262,7 +270,7 @@ function Economy.base(S: State, fi: number, role: string): number
 end
 
 function Economy.working(d: Desk): boolean
-	return d.w ~= nil and not d.br and d.cm <= 0 and d.slk <= 0 and d.aw <= 0 and d.up < Config.STRIKE
+	return d.w ~= nil and not d.br and d.cm <= 0 and d.slk <= 0 and d.aw <= 0 and d.up < Config.STRIKE and (d.ms or 0) <= 0
 end
 
 function Economy.workerCps(S: State, fi: number, d: Desk): number
@@ -456,6 +464,56 @@ end
 function Economy.fine(S: State, fi: number, cps: number): number
 	local f = Config.FINE_BASE * 4 ^ (fi - 1) + cps * Config.FINE_SECONDS
 	return math.floor(math.max(0, math.min(f, S.coins * Config.FINE_MAX_SHARE)))
+end
+
+-- ===== [NEW] daily missions =====
+-- The same 3 missions all day for a player (seeded by user id + day), different tomorrow.
+function Economy.missionsFor(userId: number, day: number): { number }
+	local rng = Random.new((userId % 100000) * 7919 + day * 104729)
+	local pool = {}
+	for i = 1, #Config.Missions do
+		pool[i] = i
+	end
+	local out = {}
+	for k = 1, Config.MISSIONS_PER_DAY do
+		local pick = rng:NextInteger(k, #pool)
+		pool[k], pool[pick] = pool[pick], pool[k]
+		out[k] = pool[k]
+	end
+	return out
+end
+
+-- start a fresh set when the day changes
+function Economy.missionDay(S: State, today: number)
+	if S.mis.day ~= today then
+		S.mis = { day = today, p = { 0, 0, 0 }, c = { false, false, false } }
+	end
+end
+
+-- add progress; returns the slot numbers that just got completed
+function Economy.missionTick(S: State, userId: number, today: number, key: string, n: number?): { number }
+	Economy.missionDay(S, today)
+	local done = {}
+	for k, idx in ipairs(Economy.missionsFor(userId, today)) do
+		local m = Config.Missions[idx]
+		if m.key == key and S.mis.p[k] < m.n then
+			S.mis.p[k] = math.min(m.n, S.mis.p[k] + (n or 1))
+			if S.mis.p[k] >= m.n then
+				table.insert(done, k)
+			end
+		end
+	end
+	return done
+end
+
+function Economy.missionReward(idx: number, cps: number): number
+	local m = Config.Missions[idx]
+	return math.max(m.min, math.floor(cps * m.seconds))
+end
+
+function Economy.missionText(idx: number): string
+	local m = Config.Missions[idx]
+	return (string.format(m.text, m.n))
 end
 
 return Economy

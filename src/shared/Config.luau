@@ -333,6 +333,45 @@ Config.MeshMaterials = {
 	d_seat = { "25292f", "Fabric", 0 },
 } :: { [string]: { any } }
 
+-- ===== [NEW] city events =====
+-- Fountain: stand on the gold ring to donate 1 coin every 3 s (same for everyone, rich or not).
+-- At 100 donations the whole server gets x2 income for 2 minutes plus a coin shower, then it refills for 10 minutes.
+Config.Fountain = {
+	goal = 100,
+	every = 3, -- seconds between donations per player
+	price = 1, -- coins per donation
+	boost = 2, -- income multiplier
+	boostTime = 120,
+	recharge = 600, -- seconds after it fills before donations open again
+	coinsPerPlayer = 10, -- coin shower size = this x players online
+	coinSeconds = 1, -- each caught coin = 1 second of the catcher's own income
+	coinMin = 10,
+	ringInner = 17, -- studs from the fountain centre
+	ringOuter = 24,
+}
+-- Runaway intern: every 8-12 min one worker in the server wanders off into the city.
+Config.Intern = {
+	gapMin = 480,
+	gapMax = 720,
+	away = 180, -- comes back on their own after 3 minutes
+	rewardSeconds = 60, -- finder gets 1 minute of their own income...
+	rewardMin = 500, -- ...and never less than this
+	speed = 9, -- studs/s (players walk 18)
+}
+-- Daily missions: 3 a day, the same for the whole day. Reward = seconds of income (with a minimum).
+Config.Missions = {
+	{ key = "bonk", text = "Bonk %d slackers", n = 15, seconds = 600, min = 2000 },
+	{ key = "coffee", text = "Give %d coffees", n = 8, seconds = 600, min = 2000 },
+	{ key = "choc", text = "Give %d chocolate bars", n = 10, seconds = 600, min = 2000 },
+	{ key = "donate", text = "Donate to the fountain %d times", n = 5, seconds = 480, min = 1500 },
+	{ key = "intern", text = "Catch a runaway intern", n = 1, seconds = 900, min = 3000 },
+	{ key = "hire", text = "Hire %d workers", n = 4, seconds = 600, min = 2000 },
+	{ key = "desk", text = "Build %d desks", n = 3, seconds = 480, min = 1500 },
+	{ key = "coins", text = "Catch %d coins in a coin shower", n = 5, seconds = 600, min = 2000 },
+	{ key = "treat", text = "Give %d treats", n = 15, seconds = 720, min = 2500 },
+}
+Config.MISSIONS_PER_DAY = 3
+
 -- ===== [NEW] time-based pricing (tuned by simulation, see docs/DESIGN.md) =====
 -- unit(f) = coins per second one analyst makes on floor f at the starting salary.
 -- Desks and hires cost a number of seconds of that, rising within each floor, so a fresh floor

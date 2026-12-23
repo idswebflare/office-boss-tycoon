@@ -22,6 +22,7 @@ local PlotService = require(Services.PlotService)
 local PenthouseService = require(Services.PenthouseService)
 local LeaderboardService = require(Services.LeaderboardService)
 local MonetizationService = require(Services.MonetizationService)
+local CityService = require(Services.CityService)
 
 type State = Economy.State
 type Desk = Economy.Desk
@@ -358,7 +359,7 @@ local function sim(s: Session, dt: number)
 			end
 		end
 	end
-	s.cps = Economy.totalCps(S, pp.double, pp.vipDecor, pp.vip, s.friends * Config.FRIEND_BONUS)
+	s.cps = Economy.totalCps(S, pp.double, pp.vipDecor, pp.vip, s.friends * Config.FRIEND_BONUS) * CityService.boost()
 	S.pt += dt
 	S.coins += s.cps * dt
 	if S.coins > S.best then
@@ -374,8 +375,22 @@ local function sim(s: Session, dt: number)
 	end
 end
 
+-- ================= [NEW] daily missions =================
+local function today(): number
+	return os.time() // 86400
+end
+
+local function mission(s: Session, key: string, n: number?)
+	for _, k in ipairs(Economy.missionTick(s.S, s.player.UserId, today(), key, n)) do
+		local idx = Economy.missionsFor(s.player.UserId, today())[k]
+		toast(s, "🎯 Mission complete: " .. Economy.missionText(idx) .. "! Claim it in 🎯 Missions.")
+		notify(s, "sfx", "ding")
+	end
+end
+
 -- ================= sync =================
 local function sync(s: Session, full: boolean)
+	Economy.missionDay(s.S, today())
 	local cur = if s.loc.kind == "floor" and s.loc.host == s.player.UserId then s.loc.level else nil
 	local snap = Snapshot.encode(s.S, cur, {
 		cps = s.cps,
@@ -517,6 +532,7 @@ local function bonk(s: Session, fi: number, j: number)
 	local g = Economy.bonkGain(S, fi, slack, Economy.floorCps(S, fi)) * (if passes(s).bonk2 then 2 else 1)
 	if slack then
 		d.slk = 0
+		mission(s, "bonk", 1)
 	else
 		f.st = math.min(100, f.st + (if Economy.has(S, fi, "leader") then 1.2 else 2))
 	end
@@ -579,7 +595,7 @@ BonkEv.OnServerEvent:Connect(function(player: Player, j: any)
 		return
 	end
 	local d = s.S.fl[fi].d[j]
-	if not d.o then
+	if not d.o or (d.ms or 0) > 0 then
 		return
 	end
 	if d.br then
@@ -640,6 +656,7 @@ local function resetWorker(d: Desk, role: string?)
 	d.slk = 0
 	d.bt = 0
 	d.ct = 0
+	d.ms = 0
 	d.rd = 0
 	d.cm = 0
 	d.lt = 0
@@ -665,6 +682,7 @@ A.BuildDesk = function(s, fi, j)
 	d.o = true
 	d.pp = c
 	notify(s, "sfx", "build")
+	mission(s, "desk", 1)
 	return true, "Desk built 🪑"
 end
 
@@ -683,6 +701,7 @@ A.Hire = function(s, fi, j, role)
 	resetWorker(d, role)
 	s.S.bk = false
 	notify(s, "sfx", "cash")
+	mission(s, "hire", 1)
 	return true, "🎉 " .. Config.Roles[role].name .. " hired!"
 end
 
@@ -864,7 +883,7 @@ A.GiveTreat = function(s, fi, j, i)
 	if onOwnFloor(s) ~= f or not nearDesk(s, f, j, 18) then
 		return false, "Walk over to them first"
 	end
-	if d.aw > 0 or d.br or d.up >= Config.STRIKE then
+	if d.aw > 0 or d.br or d.up >= Config.STRIKE or (d.ms or 0) > 0 then
 		return false, "They can't take it right now"
 	end
 	local T = s.S.tray
@@ -881,6 +900,8 @@ A.GiveTreat = function(s, fi, j, i)
 	end
 	d.slk = 0
 	notify(s, "treat", { fi = f, j = j, i = i })
+	mission(s, if i == 1 then "choc" else "coffee", 1)
+	mission(s, "treat", 1)
 	return true, string.format("%s %s: +%d%% for %d min", tr.emoji, tr.name, math.floor((tr.m - 1) * 100 + 0.5), tr.t // 60)
 end
 
@@ -1251,6 +1272,24 @@ local function checkVisitors(host: Session, everyone: boolean?)
 	end
 end
 
+A.ClaimMission = function(s, k)
+	if type(k) ~= "number" then
+		return false
+	end
+	k = math.floor(k)
+	local t = today()
+	Economy.missionDay(s.S, t)
+	local idx = Economy.missionsFor(s.player.UserId, t)[k]
+	if not idx or s.S.mis.c[k] or s.S.mis.p[k] < Config.Missions[idx].n then
+		return false
+	end
+	s.S.mis.c[k] = true
+	local v = Economy.missionReward(idx, s.cps)
+	s.S.coins += v
+	notify(s, "sfx", "cash")
+	return true, "🎯 Mission reward: +" .. Format.num(v) .. " 🪙"
+end
+
 A.GoHome = function(s)
 	GameService.goHome(s)
 	return true
@@ -1607,6 +1646,7 @@ local function onLeave(player: Player)
 	end
 	sessions[player] = nil
 	s.ready = false
+	CityService.playerLeft(s)
 	-- send visitors in this tower home
 	for _, other in pairs(sessions) do
 		if other.loc.host == player.UserId then
@@ -1703,6 +1743,99 @@ function GameService.start()
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(onJoin, p)
 	end
+
+	-- [NEW] fountain, coin shower and runaway intern
+	CityService.start({
+		sessions = function()
+			local out = {}
+			for _, x in pairs(sessions) do
+				if x.ready then
+					table.insert(out, x)
+				end
+			end
+			return out
+		end,
+		byPlayer = function(pl: Player)
+			local x = sessions[pl]
+			return if x and x.ready then x else nil
+		end,
+		cps = function(x)
+			return x.cps
+		end,
+		grant = function(x, v)
+			x.S.coins += v
+			if x.S.coins > x.S.best then
+				x.S.best = x.S.coins
+			end
+		end,
+		spend = function(x, v)
+			if x.S.coins < v then
+				return false
+			end
+			x.S.coins -= v
+			return true
+		end,
+		toast = function(x, text, bad)
+			toast(x, text, bad)
+		end,
+		toastAll = function(text)
+			for _, x in pairs(sessions) do
+				if x.ready then
+					toast(x, text)
+				end
+			end
+		end,
+		notify = function(x, kind, payload)
+			notify(x, kind, payload)
+		end,
+		mission = function(x, key, n)
+			mission(x, key, n)
+		end,
+		pickIntern = function()
+			local pool = {}
+			for _, x in pairs(sessions) do
+				if not x.ready or x.S.bk then
+					continue
+				end
+				for fi, f in ipairs(x.S.fl) do
+					if not f.u then
+						continue
+					end
+					for j, d in ipairs(f.d) do
+						if d.w and d.w ~= "it" and not d.br and d.aw <= 0 and d.up < Config.STRIKE and (d.ms or 0) <= 0 then
+							table.insert(pool, { x, fi, j })
+						end
+					end
+				end
+			end
+			if #pool == 0 then
+				return nil, 0, 0, "", ""
+			end
+			-- every player has the same chance, however many workers they have
+			local owners, byOwner = {}, {}
+			for _, e in ipairs(pool) do
+				if not byOwner[e[1]] then
+					byOwner[e[1]] = {}
+					table.insert(owners, e[1])
+				end
+				table.insert(byOwner[e[1]], e)
+			end
+			local list = byOwner[owners[math.random(1, #owners)]]
+			local e = list[math.random(1, #list)]
+			local x, fi, j = e[1], e[2], e[3]
+			local d = x.S.fl[fi].d[j]
+			d.ms = 1
+			d.slk = 0
+			d.cm = 0
+			return x, fi, j, d.w :: string, d.nm
+		end,
+		internBack = function(x, fi, j)
+			local d = x.S.fl[fi] and x.S.fl[fi].d[j]
+			if d then
+				d.ms = 0
+			end
+		end,
+	})
 
 	-- simulation + sync loop
 	task.spawn(function()

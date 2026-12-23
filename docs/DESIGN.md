@@ -155,3 +155,17 @@ Next steps, roughly in order:
   one floor (`snap.visit`), no bat, no prompts except the elevator (`VisitFloor`). Every action already works
   only on the caller's own save, so nothing in the host's office can be changed. Tightening the setting or
   leaving sends visitors home.
+
+## City update (CityService)
+
+- **Fountain boost**: gold ring around the hub fountain. Standing on it donates 1 coin every 3 s per player
+  (same price for everyone). At 100 donations: x2 income for the whole server for 2 min (`CityService.boost()`
+  multiplies each player's income) plus a coin shower of 10 coins per player, each worth 1 s of the catcher's
+  own income (min 10). Then the fountain refills for 10 min. State is mirrored in `ReplicatedStorage.CityState`.
+- **Runaway intern**: every 8-12 min one worker in the server (each player has an equal chance) leaves their desk
+  (`d.ms`, desk shows "❓ Missing!" and a "brb" screen, earns nothing) and wanders the plaza as an NPC everyone
+  can see. First to catch it gets 1 min of their own income (min 500); otherwise it walks back after 3 min.
+  Missing workers are always back after a rejoin.
+- **Daily missions**: 3 per day per player from `Config.Missions`, seeded by user id + day; rewards are minutes of
+  income with a minimum. Progress hooks: slacker bonks, treats given, fountain donations, interns caught,
+  hires, desks built, shower coins caught.

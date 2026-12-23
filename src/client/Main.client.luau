@@ -195,6 +195,18 @@ Net.event("Notify").OnClientEvent:Connect(function(kind: string, p: any)
 		Fx.scope(p.pos, p.dir)
 	elseif kind == "bat" then
 		Bat.restyle(p)
+	elseif kind == "donate" or kind == "coin" then
+		-- [NEW] fountain donation / coin shower catch, floating over your own head
+		local ch = player.Character
+		local head = ch and ch:FindFirstChild("Head") :: BasePart?
+		if head then
+			if kind == "donate" then
+				Fx.float(head.Position + Vector3.new(0, 2, 0), string.format("⛲ -1 🪙 (%d/%d)", p, Config.Fountain.goal), Color3.fromHex("bfe6ff"))
+			else
+				Fx.float(head.Position + Vector3.new(0, 2, 0), "+" .. Format.num(p) .. " 🪙", Color3.fromHex("ffd84d"))
+			end
+		end
+		Sound.play("coin", if kind == "coin" then 1.3 else 0.8, if kind == "coin" then 0.5 else 0.2)
 	elseif view then
 		if kind == "bonk" then
 			local pos = Office.headPos(view, p.j)
